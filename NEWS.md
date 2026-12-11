@@ -1,5 +1,7 @@
 # phylospatial (development version)
 
+* Faster construction of `phylospatial` objects and `ps_rand()` randomizations: for the built-in data types, clade ranges are now built from the ranges of each clade's immediate children rather than from all of its descendant tips. Results are unchanged (to within floating-point rounding), but the cost now scales with the number of branches rather than the total size of all clades, a large saving for big phylogenies.
+
 # phylospatial 1.7.0
 
 * Bug fix: the default `ps_rand(fun = "tip_shuffle")` null model did not randomize anything. It shuffled the tip names of the community matrix rather than its columns, but tips are matched to the phylogeny by position, so every randomized community was identical to the observed one. Combined with the previous handling of ties, this gave quantiles of 0 at every site. Tip ranges are now shuffled among tips as intended. The bug was introduced in version 1.2.0; `tip_shuffle` results from versions 1.2.0 to 1.6.0 should be rerun.

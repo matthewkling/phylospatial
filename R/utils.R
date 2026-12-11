@@ -131,56 +131,42 @@ get_clade_fun <- function(data_type){
 }
 
 
+# Build the community matrix for every edge of `tree` (terminals and clades) from a terminal-taxon community matrix.
+# For the built-in data types, each clade is computed from its child clades in postorder, which gives the same
+# values as computing it from all of its descendant terminals (since "any", "1 - prod(1 - x)", and "sum" are all
+# associative) at a cost proportional to the number of edges rather than the total size of all clades.
+# Custom `clade_fun`s (data_type "other") are not assumed to be associative, so they are applied to all descendant
+# terminals; `descendants` can be precomputed for these to speed up repeated calls.
 build_tree_ranges <- function(tree, tip_comm, clade_fun, data_type, descendants = NULL){
 
       ntaxa <- nrow(tree$edge)
       nodes <- tree$edge[, 2]
       ntips <- length(tree$tip.label)
 
-      # Compute descendants if not provided (precompute externally for repeated calls)
-      if(is.null(descendants)) descendants <- precompute_descendants(tree)
-
-      # Build community matrix with specialized code by data type
       comm <- matrix(NA_real_, nrow = nrow(tip_comm), ncol = ntaxa)
 
       # Handle tips (same for all data types)
       tip_edges <- which(nodes <= ntips)
       comm[, tip_edges] <- tip_comm[, nodes[tip_edges]]
 
-      # Handle internal nodes with data-type-specific code
+      # Handle internal nodes
       internal_edges <- which(nodes > ntips)
 
-      if(data_type == "probability") {
-            for(e in internal_edges) {
-                  tips <- descendants[[nodes[e]]]
-                  if(length(tips) == 1) {
-                        comm[, e] <- tip_comm[, tips]
-                  } else {
-                        comm[, e] <- 1 - exp(rowSums(log(1 - tip_comm[, tips, drop = FALSE])))
-                  }
-            }
+      if(data_type %in% c("binary", "probability", "abundance")){
 
-      } else if(data_type == "binary") {
-            for(e in internal_edges) {
-                  tips <- descendants[[nodes[e]]]
-                  if(length(tips) == 1) {
-                        comm[, e] <- tip_comm[, tips]
-                  } else {
-                        comm[, e] <- as.integer(rowSums(tip_comm[, tips, drop = FALSE]) > 0)
-                  }
-            }
+            combine <- switch(data_type,
+                              "binary" = function(x) as.integer(rowSums(x) > 0),
+                              "probability" = function(x) -expm1(rowSums(log1p(-x))), # 1 - prod(1 - x)
+                              "abundance" = function(x) rowSums(x))
 
-      } else if(data_type == "abundance") {
-            for(e in internal_edges) {
-                  tips <- descendants[[nodes[e]]]
-                  if(length(tips) == 1) {
-                        comm[, e] <- tip_comm[, tips]
-                  } else {
-                        comm[, e] <- rowSums(tip_comm[, tips, drop = FALSE])
-                  }
+            child_edges <- child_edge_list(tree)
+            post <- ape::reorder.phylo(tree, "postorder", index.only = TRUE)
+            for(e in post[nodes[post] > ntips]){
+                  comm[, e] <- combine(comm[, child_edges[[nodes[e]]], drop = FALSE])
             }
 
       } else {
+            if(is.null(descendants)) descendants <- precompute_descendants(tree)
             for(e in internal_edges) {
                   tips <- descendants[[nodes[e]]]
                   if(length(tips) == 1) {
@@ -201,6 +187,15 @@ build_tree_ranges <- function(tree, tip_comm, clade_fun, data_type, descendants 
 }
 
 
+# List giving, for each node number, the indices of the edges leading to its children (NULL for tips)
+child_edge_list <- function(tree){
+      out <- vector("list", max(tree$edge))
+      kids <- split(seq_len(nrow(tree$edge)), tree$edge[, 1])
+      out[as.integer(names(kids))] <- kids
+      out
+}
+
+
 #' Precompute descendant tips for each node
 #'
 #' Called once before randomization loops to avoid recomputing tree structure.
@@ -216,10 +211,12 @@ precompute_descendants <- function(tree) {
       desc <- vector("list", max(nodes))
       for (i in 1:ntips) desc[[i]] <- i
 
-      for (i in ntaxa:1) {
+      child_edges <- child_edge_list(tree)
+      post <- ape::reorder.phylo(tree, "postorder", index.only = TRUE)
+      for (i in post) {
             node <- nodes[i]
             if (node > ntips) {
-                  children <- tree$edge[tree$edge[, 1] == node, 2]
+                  children <- nodes[child_edges[[node]]]
                   desc[[node]] <- unique(unlist(desc[children]))
             }
       }
