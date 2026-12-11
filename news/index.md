@@ -17,8 +17,9 @@
   is stored as a sparse `dgCMatrix` from the `Matrix` package, which can
   greatly reduce memory use and computation time for large data sets in
   which most taxa are absent from most sites. `comm` can now also be a
-  sparse matrix, and `SpatRaster` data are converted to sparse form in
-  blocks, without holding a dense copy of the full data set in memory.
+  sparse matrix, and `SpatRaster` data are converted to sparse form a
+  layer at a time (or in blocks of rows, for files containing multiple
+  layers), without holding a dense copy of the full data set in memory.
   Clade ranges are built directly in sparse form.
   [`ps_diversity()`](https://matthewkling.github.io/phylospatial/reference/ps_diversity.md)
   (for most metrics),

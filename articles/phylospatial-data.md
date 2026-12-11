@@ -304,9 +304,9 @@ data set with 30,000 species and a million grid cells would need about
 from most sites, and setting `sparse = TRUE` stores the community matrix
 as a sparse matrix (a `dgCMatrix` from the `Matrix` package) that
 records only the nonzero values. Clade ranges are then built directly in
-sparse form, and `SpatRaster` inputs are read and converted in blocks,
-so a dense copy of the full data set is never held in memory. `comm` can
-also be supplied as a sparse matrix in the first place.
+sparse form, and `SpatRaster` inputs are read and converted a piece at a
+time, so a dense copy of the full data set is never held in memory.
+`comm` can also be supplied as a sparse matrix in the first place.
 
 To see how this works, let’s convert the moss probabilities to
 presence-absence data and build both dense and sparse versions of the

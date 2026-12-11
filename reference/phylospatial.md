@@ -220,11 +220,12 @@ setting `sparse = TRUE` stores the community matrix as a sparse
 values. This can use much less memory and make construction and some
 analyses much faster. Any type of `comm` input can be used: sparse
 inputs are used directly, dense matrices and `sf` data are converted,
-and `SpatRaster` data are read and converted in blocks of rows, so that
-a dense copy of the full data set is never held in memory. `NA` values
-are treated as zeros. With `sparse = FALSE`, sparse inputs are converted
-to dense matrices. Custom `clade_fun`s cannot currently be used with
-sparse data.
+and `SpatRaster` data are read and converted a layer at a time (or in
+blocks of rows, for files containing multiple layers), so that a dense
+copy of the full data set is never held in memory. `NA` values are
+treated as zeros. With `sparse = FALSE`, sparse inputs are converted to
+dense matrices. Custom `clade_fun`s cannot currently be used with sparse
+data.
 
 Sparse data are supported directly by
 [`ps_diversity()`](https://matthewkling.github.io/phylospatial/reference/ps_diversity.md)
