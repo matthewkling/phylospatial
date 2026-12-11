@@ -20,7 +20,9 @@ a weight matrix gives an error. Use \code{site_groups} instead. See \code{\link[
 \code{n_strata}, \code{transform}, \code{fixed}, \code{n_iter}, etc.}
 }
 \value{
-A randomized version of \code{ps}
+A randomized version of \code{ps}. If \code{ps} stores its community data as a sparse matrix (see the \code{sparse} argument
+to \code{\link[=phylospatial]{phylospatial()}}), so does the result; the terminal taxon community matrix is converted to a dense matrix for
+randomization, subject to the size limit described there.
 }
 \description{
 Generates a randomized version of a phylospatial object by extracting the

@@ -137,6 +137,7 @@ ps_rand <- function(ps,
                     ...){
 
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_rand()`")
       check_no_weights(wt_row, wt_col)
       if (any(metric == "all")) metric <- metrics()
       match.arg(metric, metrics(), several.ok = TRUE)

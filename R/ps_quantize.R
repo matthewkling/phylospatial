@@ -22,7 +22,9 @@
 #'    a weight matrix gives an error. Use `site_groups` instead. See [ps_rand()] for details.
 #' @param ... Additional arguments passed to \link[nullcat]{quantize}, such as `method`,
 #'    `n_strata`, `transform`, `fixed`, `n_iter`, etc.
-#' @return A randomized version of `ps`
+#' @return A randomized version of `ps`. If `ps` stores its community data as a sparse matrix (see the `sparse` argument
+#'    to [phylospatial()]), so does the result; the terminal taxon community matrix is converted to a dense matrix for
+#'    randomization, subject to the size limit described there.
 #' @seealso [ps_rand()]
 #' @examples
 #' \donttest{
@@ -48,22 +50,43 @@ ps_quantize <- function(ps, site_groups = NULL, wt_row = NULL, wt_col = NULL, ..
       }
 
       phy <- ps$tree
-      # comm is already occupied-only; get tip community matrix
-      tip_comm <- ps$comm[, tip_indices(phy)]
+      sparse <- is_sparse(ps$comm)
+
+      # comm is already occupied-only; get tip community matrix (dense, for randomization)
+      tip_comm <- as_dense(ps$comm[, tip_indices(phy), drop = FALSE], "`ps_quantize()`")
       colnames(tip_comm) <- phy$tip.label
 
       # randomize the occupied-only tip matrix
       tip_comm_rand <- quantize(tip_comm, row_groups = site_groups, ...)
+      rm(tip_comm)
 
       # expand back to full extent for phylospatial constructor
-      tip_comm_full <- matrix(0, ps$n_sites, ncol(tip_comm_rand))
-      colnames(tip_comm_full) <- colnames(tip_comm_rand)
-      tip_comm_full[ps$occupied, ] <- tip_comm_rand
+      if(sparse){
+            r <- methods::as(as_sparse(tip_comm_rand), "TsparseMatrix")
+            tip_comm_full <- sparseMatrix(i = ps$occupied[r@i + 1L], j = r@j + 1L, x = r@x,
+                                          dims = c(ps$n_sites, ncol(r)), dimnames = list(NULL, colnames(tip_comm_rand)))
+      }else{
+            tip_comm_full <- matrix(0, ps$n_sites, ncol(tip_comm_rand))
+            colnames(tip_comm_full) <- colnames(tip_comm_rand)
+            tip_comm_full[ps$occupied, ] <- tip_comm_rand
+      }
+      rm(tip_comm_rand)
 
+      # site weights, expanded to all sites (only values for occupied sites are used)
+      site_weight <- NULL
+      if(!is.null(ps$site_weight)){
+            site_weight <- rep(NA_real_, ps$n_sites)
+            site_weight[ps$occupied] <- ps$site_weight
+      }
+
+      # (the tree is already rescaled, and rescaling it again by the same method leaves it unchanged)
       phylospatial(tip_comm_full, phy, check = FALSE,
                    data_type = ps$data_type,
                    clade_fun = ps$clade_fun,
-                   spatial = ps$spatial)
+                   spatial = ps$spatial,
+                   rescale = ps$rescale,
+                   site_weight = site_weight,
+                   sparse = sparse)
 }
 
 

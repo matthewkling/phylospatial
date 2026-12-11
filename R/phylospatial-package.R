@@ -2,6 +2,12 @@
 "_PACKAGE"
 
 ## usethis namespace: start
+#' @importFrom Matrix colSums
+#' @importFrom Matrix crossprod
+#' @importFrom Matrix drop0
+#' @importFrom Matrix rowSums
+#' @importFrom Matrix sparseMatrix
+#' @importFrom Matrix t
 #' @importFrom stats na.omit
 #' @importFrom stats sd
 #' @importFrom stats var

@@ -124,6 +124,7 @@ ps_canape <- function(rand, alpha = .05){
 ps_canaper <- function(ps, null_model = "curveball", spatial = TRUE, ...){
 
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_canaper()`")
       stopifnot("This function only works with binary community data; use `ps_rand()` for quantitative data." =
                       ps$data_type == "binary")
       if(!is.null(ps$site_weight))

@@ -85,6 +85,8 @@ ps_dissim_paired <- function(x, y, method = "sorensen", tree = NULL,
                              ranges = c("pooled", "x", "separate"), spatial = TRUE, ...){
       enforce_ps(x)
       enforce_ps(y)
+      x <- ps_dense(x, "`ps_dissim_paired()`")
+      y <- ps_dense(y, "`ps_dissim_paired()`")
       ranges <- match.arg(ranges)
       if (identical(method, "focal_difference")) stop("`method = \"focal_difference\"` is only defined relative ",
                                                       "to a focal site; for paired data sets, use \"loss\".")

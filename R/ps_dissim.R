@@ -74,6 +74,7 @@
 ps_dissim <- function(ps, method = "sorensen", fun = c("vegdist", "designdist"),
                       endemism = FALSE, normalize = FALSE, tips_only = FALSE, n_cores = NULL, ...){
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_dissim()`")
       fun <- check_dissim_fun(fun)
       if (identical(method, "focal_difference")) stop("`method = \"focal_difference\"` is only defined ",
                                                       "relative to a focal site; use `ps_dissim_focal()`.")

@@ -64,6 +64,7 @@
 #' @export
 ps_dissim_focal <- function(ps, site, method = "sorensen", spatial = TRUE, ...){
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_dissim_focal()`")
       idx <- focal_sites(ps, site)
       rows <- match(idx, ps$occupied)
       if (anyNA(rows)) stop("Focal site(s) ", paste(idx[is.na(rows)], collapse = ", "),

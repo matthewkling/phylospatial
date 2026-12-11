@@ -28,6 +28,10 @@
 #' ps_expand(ps, site_totals, spatial = TRUE)
 #' @export
 ps_expand <- function(ps, x, spatial = FALSE){
+      if(is_sparse(x)){
+            check_dense_size(c(ps$n_sites, ncol(x)), "Expanding community data to the full set of sites")
+            x <- as.matrix(x)
+      }
       if(!is.matrix(x)) x <- matrix(x, ncol = 1)
       out <- matrix(NA_real_, ps$n_sites, ncol(x))
       colnames(out) <- colnames(x)
@@ -151,6 +155,14 @@ build_tree_ranges <- function(tree, tip_comm, clade_fun, data_type, descendants 
       nodes <- tree$edge[, 2]
       ntips <- length(tree$tip.label)
 
+      if(is_sparse(tip_comm)){
+            if(!is_default_clade_fun(clade_fun, data_type))
+                  stop("Custom `clade_fun`s are not supported for sparse community data.", call. = FALSE)
+            comm <- build_tree_ranges_sparse(tree, tip_comm, data_type)
+            colnames(comm) <- edge_names(tree, colnames(tip_comm))
+            return(comm)
+      }
+
       comm <- matrix(NA_real_, nrow = nrow(tip_comm), ncol = ntaxa)
 
       # Handle tips (same for all data types)
@@ -185,13 +197,17 @@ build_tree_ranges <- function(tree, tip_comm, clade_fun, data_type, descendants 
             }
       }
 
-      # Set column names
-      cnames <- colnames(tip_comm)[nodes]
+      colnames(comm) <- edge_names(tree, colnames(tip_comm))
+      comm
+}
+
+
+# column names for a community matrix with a column per edge: tip names for terminal edges, and "clade1", "clade2", etc.
+edge_names <- function(tree, tip_names){
+      cnames <- tip_names[tree$edge[, 2]]
       na_idx <- is.na(cnames)
       if(any(na_idx)) cnames[na_idx] <- paste0("clade", 1:sum(na_idx))
-      colnames(comm) <- cnames
-
-      comm
+      cnames
 }
 
 

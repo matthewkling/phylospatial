@@ -162,8 +162,7 @@ ps_prioritizr <- function(ps, init = NULL, cost = NULL, protection = 1,
                            geometry = sf::st_geometry(ps$spatial))
             prob <- prioritizr::problem(x, features = feature_names, cost_column = "cost")
       }else{
-            rij <- t(amounts)
-            if(requireNamespace("Matrix", quietly = TRUE)) rij <- Matrix::Matrix(rij, sparse = TRUE)
+            rij <- as_sparse(t(amounts))
             features <- data.frame(id = seq_along(keep), name = feature_names)
             prob <- prioritizr::problem(cost, features, rij_matrix = rij)
             locked_ids <- which(locked)
@@ -191,6 +190,21 @@ ps_prioritizr <- function(ps, init = NULL, cost = NULL, protection = 1,
 prioritizr_amounts <- function(amounts, targets, tol){
       amounts <- t(t(amounts) / targets)
       targets <- rep(1, ncol(amounts))
+      if(is_sparse(amounts)){
+            # (zeros don't affect which values are dropped, so only the nonzero values of each column are considered)
+            amounts <- as_sparse(amounts)
+            for(j in seq_len(ncol(amounts))){
+                  r <- seq.int(amounts@p[j] + 1L, length.out = amounts@p[j + 1L] - amounts@p[j])
+                  a <- amounts@x[r]
+                  o <- order(a)
+                  drop <- o[cumsum(a[o]) <= tol]
+                  if(length(drop) > 0){
+                        targets[j] <- 1 - sum(a[drop])
+                        amounts@x[r[drop]] <- 0
+                  }
+            }
+            return(list(amounts = drop0(amounts), targets = targets))
+      }
       for(j in seq_len(ncol(amounts))){
             a <- amounts[, j]
             o <- order(a)

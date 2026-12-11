@@ -45,6 +45,7 @@
 #' @export
 ps_suggest_n_iter <- function(ps, fun = c("nullcat", "quantize"), plot = TRUE, site_groups = NULL, ...) {
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_suggest_n_iter()`")
       dots <- list(...)
       check_no_weights(dots[["wt_row"]], dots[["wt_col"]])
       if ("row_groups" %in% names(dots)) stop("Use `site_groups` to constrain randomization by site.", call. = FALSE)
@@ -99,6 +100,7 @@ ps_suggest_n_iter <- function(ps, fun = c("nullcat", "quantize"), plot = TRUE, s
 #' @export
 ps_trace <- function(ps, fun = c("nullcat", "quantize"), plot = TRUE, site_groups = NULL, ...) {
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_trace()`")
       dots <- list(...)
       check_no_weights(dots[["wt_row"]], dots[["wt_col"]])
       if ("row_groups" %in% names(dots)) stop("Use `site_groups` to constrain randomization by site.", call. = FALSE)

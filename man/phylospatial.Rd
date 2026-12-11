@@ -14,12 +14,14 @@ phylospatial(
   check = TRUE,
   area_tol = 0.01,
   rescale = c("sum1", "tip1", "raw"),
-  site_weight = NULL
+  site_weight = NULL,
+  sparse = FALSE
 )
 }
 \arguments{
 \item{comm}{Community data representing the distribution of terminal taxa across sites. Can be a matrix with a column per terminal and
-a row per site, a \link[terra]{SpatRaster} with one layer per terminal, or a \code{sf} data with a column per terminal. Taxa whose names do
+a row per site (either a base R matrix or a sparse matrix from the \code{Matrix} package), a \link[terra]{SpatRaster} with one layer per
+terminal, or a \code{sf} data with a column per terminal. Taxa whose names do
 not match between column/layer names in \code{comm} and tip labels in \code{tree} will be dropped with a warning (unless \code{build = FALSE}).}
 
 \item{tree}{Phylogeny of class \link[ape]{phylo}. Terminals whose names do not match \code{comm} will be dropped with a warning (unless
@@ -68,6 +70,9 @@ Can be \code{NULL} (the default), in which case all sites are weighted equally; 
 area (or length, for lines) as calculated by \code{\link[=ps_area]{ps_area()}}; or a numeric vector, single-layer \code{SpatRaster}, or \code{sf} object with one
 value per site (including unoccupied sites). Values must be positive for occupied sites, and are rescaled to have a mean of 1
 across occupied sites. See the "Site weights" section below.}
+
+\item{sparse}{Logical indicating whether to store the community matrix as a sparse matrix (\code{TRUE}) or a dense matrix (\code{FALSE},
+the default). See the "Sparse data" section below.}
 }
 \value{
 A \code{phylospatial} object, which is a list containing the following elements:
@@ -75,7 +80,7 @@ A \code{phylospatial} object, which is a list containing the following elements:
 \item{"data_type":}{ Character indicating the community data type}
 \item{"tree":}{ Phylogeny of class \code{phylo}}
 \item{"comm":}{ Community matrix containing only occupied sites, including a column for every terminal taxon
-and every larger clade. Column order corresponds to tree edge order.}
+and every larger clade. Column order corresponds to tree edge order. This is a sparse \code{dgCMatrix} if \code{sparse = TRUE}.}
 \item{"spatial":}{ A \code{SpatRaster} or \code{sf} providing spatial coordinates for all sites (including unoccupied).
 May be missing if no spatial data was supplied.}
 \item{"occupied":}{ Integer vector of row indices identifying which sites in the original data are occupied.}
@@ -105,6 +110,23 @@ If your data are in the form of occurrence point localities (e.g. from GBIF or B
 than a gridded community data set, use \code{\link[=ps_grid]{ps_grid()}} to rasterize the points onto a spatial grid
 before passing the result to this function.
 }
+\section{Sparse data}{
+
+For large data sets in which most taxa are absent from most sites, setting \code{sparse = TRUE} stores the community matrix as a sparse
+\code{dgCMatrix} from the \code{Matrix} package, which records only the nonzero values. This can use much less memory and make
+construction and some analyses much faster. Any type of \code{comm} input can be used: sparse inputs are used directly, dense matrices
+and \code{sf} data are converted, and \code{SpatRaster} data are read and converted in blocks of rows, so that a dense copy of the full data
+set is never held in memory. \code{NA} values are treated as zeros. With \code{sparse = FALSE}, sparse inputs are converted to dense
+matrices. Custom \code{clade_fun}s cannot currently be used with sparse data.
+
+Sparse data are supported directly by \code{\link[=ps_diversity]{ps_diversity()}} (except for the \code{"ShPD"}, \code{"ShPE"}, \code{"SiPD"}, \code{"SiPE"}, \code{"MPDT"},
+\code{"MPDN"}, \code{"VPDT"}, and \code{"VPDN"} metrics), \code{\link[=ps_prioritize]{ps_prioritize()}}, \code{\link[=ps_prioritizr]{ps_prioritizr()}} with \code{spatial = FALSE}, \code{\link[=ps_performance]{ps_performance()}},
+and \code{\link[=ps_get_comm]{ps_get_comm()}} with \code{spatial = FALSE}. Other functions, and options that return spatial layers for every taxon, convert the
+community matrix to a dense matrix. To avoid unexpectedly exhausting memory, these conversions give an error if the dense matrix
+would be larger than a size limit, which is 2 GB by default and can be changed with \code{options(phylospatial.dense_limit = x)},
+where \code{x} is a size in GB.
+}
+
 \section{Site weights}{
 
 A taxon's range size underlies endemism metrics and spatial prioritization: the endemism a taxon contributes to a site, and

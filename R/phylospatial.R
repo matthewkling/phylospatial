@@ -25,7 +25,8 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 #' are a phylogenetic tree and an community data set.
 #'
 #' @param comm Community data representing the distribution of terminal taxa across sites. Can be a matrix with a column per terminal and
-#' a row per site, a \link[terra]{SpatRaster} with one layer per terminal, or a `sf` data with a column per terminal. Taxa whose names do
+#' a row per site (either a base R matrix or a sparse matrix from the `Matrix` package), a \link[terra]{SpatRaster} with one layer per
+#' terminal, or a `sf` data with a column per terminal. Taxa whose names do
 #' not match between column/layer names in \code{comm} and tip labels in \code{tree} will be dropped with a warning (unless `build = FALSE`).
 #' @param tree Phylogeny of class \link[ape]{phylo}. Terminals whose names do not match \code{comm} will be dropped with a warning (unless
 #' `build = FALSE`). If this argument is not provided, terminals are assumed to follow a "star" tree with uniform branch lengths, which
@@ -60,6 +61,8 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 #'    the original branch-length units. See [rescale_tree()] for details. Note that
 #'    rescaling does not affect spatial patterns or statistical significance of diversity
 #'    metrics---only their numeric scale.
+#' @param sparse Logical indicating whether to store the community matrix as a sparse matrix (`TRUE`) or a dense matrix (`FALSE`,
+#'    the default). See the "Sparse data" section below.
 #' @param site_weight Optional weights determining how much each site contributes to the range sizes of the taxa that occur there.
 #'    Can be `NULL` (the default), in which case all sites are weighted equally; `"area"`, in which case sites are weighted by their
 #'    area (or length, for lines) as calculated by [ps_area()]; or a numeric vector, single-layer `SpatRaster`, or `sf` object with one
@@ -78,6 +81,21 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 #' If your data are in the form of occurrence point localities (e.g. from GBIF or BIEN) rather
 #' than a gridded community data set, use [ps_grid()] to rasterize the points onto a spatial grid
 #' before passing the result to this function.
+#'
+#' @section Sparse data:
+#' For large data sets in which most taxa are absent from most sites, setting `sparse = TRUE` stores the community matrix as a sparse
+#' `dgCMatrix` from the `Matrix` package, which records only the nonzero values. This can use much less memory and make
+#' construction and some analyses much faster. Any type of `comm` input can be used: sparse inputs are used directly, dense matrices
+#' and `sf` data are converted, and `SpatRaster` data are read and converted in blocks of rows, so that a dense copy of the full data
+#' set is never held in memory. `NA` values are treated as zeros. With `sparse = FALSE`, sparse inputs are converted to dense
+#' matrices. Custom `clade_fun`s cannot currently be used with sparse data.
+#'
+#' Sparse data are supported directly by [ps_diversity()] (except for the `"ShPD"`, `"ShPE"`, `"SiPD"`, `"SiPE"`, `"MPDT"`,
+#' `"MPDN"`, `"VPDT"`, and `"VPDN"` metrics), [ps_prioritize()], [ps_prioritizr()] with `spatial = FALSE`, [ps_performance()],
+#' and [ps_get_comm()] with `spatial = FALSE`. Other functions, and options that return spatial layers for every taxon, convert the
+#' community matrix to a dense matrix. To avoid unexpectedly exhausting memory, these conversions give an error if the dense matrix
+#' would be larger than a size limit, which is 2 GB by default and can be changed with `options(phylospatial.dense_limit = x)`,
+#' where `x` is a size in GB.
 #'
 #' @section Site weights:
 #' A taxon's range size underlies endemism metrics and spatial prioritization: the endemism a taxon contributes to a site, and
@@ -104,7 +122,7 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 #'  \item{"data_type":}{ Character indicating the community data type}
 #'  \item{"tree":}{ Phylogeny of class `phylo`}
 #'  \item{"comm":}{ Community matrix containing only occupied sites, including a column for every terminal taxon
-#'     and every larger clade. Column order corresponds to tree edge order.}
+#'     and every larger clade. Column order corresponds to tree edge order. This is a sparse `dgCMatrix` if `sparse = TRUE`.}
 #'  \item{"spatial":}{ A `SpatRaster` or `sf` providing spatial coordinates for all sites (including unoccupied).
 #'     May be missing if no spatial data was supplied.}
 #'  \item{"occupied":}{ Integer vector of row indices identifying which sites in the original data are occupied.}
@@ -133,18 +151,19 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 phylospatial <- function(comm, tree = NULL, spatial = NULL,
                          data_type = c("auto", "probability", "binary", "abundance", "other"),
                          clade_fun = NULL, build = TRUE, check = TRUE, area_tol = 0.01,
-                         rescale = c("sum1", "tip1", "raw"), site_weight = NULL){
+                         rescale = c("sum1", "tip1", "raw"), site_weight = NULL, sparse = FALSE){
 
       # checks
       data_type <- match.arg(data_type)
       stopifnot("Tree must be an object of class 'phylo'." = inherits(tree, c("phylo", "NULL")))
-      if (!inherits(comm, c("matrix", "SpatRaster", "sf")))
-            stop("`comm` must be a `matrix`, `SpatRaster`, or `sf` object. ",
+      stopifnot("`sparse` must be TRUE or FALSE." = isTRUE(sparse) || isFALSE(sparse))
+      if (!inherits(comm, c("matrix", "Matrix", "SpatRaster", "sf")))
+            stop("`comm` must be a `matrix`, `Matrix`, `SpatRaster`, or `sf` object. ",
                  "If you have occurrence point data, use `ps_grid()` to convert it to a gridded community data set first.")
       stopifnot("Spatial reference must be a `SpatRaster` or `sf` object." = inherits(spatial, c("NULL", "SpatRaster", "sf")))
       if(inherits(spatial, "SpatRaster")) stopifnot("`spatial` must have the same number of grid cells as rows in `comm` data matrix." =
                                                           terra::ncell(spatial) == nrow(comm))
-      if(inherits(comm, "matrix")) stopifnot("`comm` must have column names." = !is.null(colnames(comm)))
+      if(inherits(comm, c("matrix", "Matrix"))) stopifnot("`comm` must have column names." = !is.null(colnames(comm)))
 
 
       # unpack community and spatial data
@@ -152,11 +171,17 @@ phylospatial <- function(comm, tree = NULL, spatial = NULL,
             spatial <- comm[[1]]
             spatial[] <- NA
             names(spatial) <- NULL
-            comm <- terra::values(comm)
+            comm <- if(sparse) rast_to_sparse(comm) else terra::values(comm)
       }
       if(inherits(comm, "sf")){
             spatial <- sf::st_as_sf(sf::st_geometry(comm))
             comm <- as.matrix(sf::st_drop_geometry(comm))
+      }
+      if(sparse){
+            comm <- as_sparse(comm)
+      }else if(inherits(comm, "Matrix")){
+            check_dense_size(dim(comm), "Creating a `phylospatial` object with `sparse = FALSE`")
+            comm <- as.matrix(comm)
       }
 
       if(is.null(tree)){
@@ -192,24 +217,27 @@ phylospatial <- function(comm, tree = NULL, spatial = NULL,
       }
 
       # detect and validate data types
+      # (for sparse data, only the nonzero values need checking)
+      vals <- if(is_sparse(comm)) c(0, comm@x) else comm
       is_binary <- function(x) identical(as.numeric(as.vector(x)), as.numeric(as.logical(x)))
       if(data_type == "auto"){
-            if(any(na.omit(comm) < 0) | any(!is.finite(na.omit(comm)))) stop("Negative or infinite community values detected.")
-            if(min(comm, na.rm = TRUE) >= 0 & max(comm, na.rm = TRUE) <= 1) data_type <- "probability"
-            if(max(comm, na.rm = TRUE) > 1) data_type <- "abundance"
-            if(is_binary(comm)) data_type <- "binary"
+            if(any(na.omit(vals) < 0) | any(!is.finite(na.omit(vals)))) stop("Negative or infinite community values detected.")
+            if(min(vals, na.rm = TRUE) >= 0 & max(vals, na.rm = TRUE) <= 1) data_type <- "probability"
+            if(max(vals, na.rm = TRUE) > 1) data_type <- "abundance"
+            if(is_binary(vals)) data_type <- "binary"
             if(build & check) message(paste("Community data type detected:", data_type))
             check <- FALSE
       }
       if(data_type == "binary"){
-            if(check) if(! is_binary(comm)) stop("Binary data may only consist of 0 and 1, but other values were detected.")
+            if(check) if(! is_binary(vals)) stop("Binary data may only consist of 0 and 1, but other values were detected.")
       }
       if(data_type == "probability"){
-            if(check) if(min(comm, na.rm = TRUE) < 0 | max(comm, na.rm = TRUE) > 1) stop("Probability data must be between 0 and 1, but other values were detected.")
+            if(check) if(min(vals, na.rm = TRUE) < 0 | max(vals, na.rm = TRUE) > 1) stop("Probability data must be between 0 and 1, but other values were detected.")
       }
       if(data_type == "abundance"){
-            if(check) if(min(comm, na.rm = TRUE) < 0) stop("Abundance data must be between nonnegative, but negative values were detected.")
+            if(check) if(min(vals, na.rm = TRUE) < 0) stop("Abundance data must be between nonnegative, but negative values were detected.")
       }
+      rm(vals)
 
       # scale branch lengths
       rescale <- match.arg(rescale)

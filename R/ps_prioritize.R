@@ -183,6 +183,26 @@ ps_prioritize <- function(ps,
             (1 - (1 - pmin(x, 1))^lambda_t)^inv_lambda_t
       }
 
+      # Marginal value of fully protecting site j, given current range protection `b` and benefit `ben_b`.
+      # For sparse data, protecting a site changes the protection of only the edges where it occurs, so the
+      # gain is computed over those edges alone; this gives the same result, and is much faster for sparse data.
+      if(is_sparse(m)){
+            tm <- t(m) # edges x sites, so each site's nonzero edges are contiguous
+            tm_p <- tm@p
+            tm_i <- tm@i + 1L
+            tm_x <- tm@x
+            rm(tm)
+            site_value <- function(j, b, ben_b, v, dp){
+                  r <- seq.int(tm_p[j] + 1L, length.out = tm_p[j + 1L] - tm_p[j])
+                  k <- tm_i[r]
+                  sum(e[k] * (benefit_fast(b[k] + tm_x[r] * dp) - ben_b[k]))
+            }
+      }else{
+            site_value <- function(j, b, ben_b, v, dp){
+                  sum(e * benefit_fast(b + m[j, ] * dp)) - v
+            }
+      }
+
       # Returns an integer ranking of occupied sites, with NA for sites not selected
       ranks <- function(progress = TRUE){
             p_local <- p
@@ -207,8 +227,7 @@ ps_prioritize <- function(ps,
                   # Marginal value per site: the gain from protecting that site
                   mv <- sapply(1:n_occ, function(j){
                         if(is.na(delta_p[j])) return(NA)
-                        b_new <- b + m[j,] * delta_p[j]
-                        (sum(e * benefit_fast(b_new)) - v) / cost[j]
+                        site_value(j, b, ben_b, v, delta_p[j]) / cost[j]
                   })
 
                   if(all(is.na(mv))) break
@@ -320,6 +339,12 @@ edge_weights <- function(ps){
 range_fractions <- function(ps){
       comm <- ps$comm
       if(!is.null(ps$site_weight)) comm <- comm * ps$site_weight
+      if(is_sparse(comm)){
+            # (sparse matrices contain no NAs, and columns with no occurrences have no nonzero values to divide)
+            m <- comm %*% Matrix::Diagonal(x = 1 / pmax(colSums(comm), .Machine$double.xmin))
+            dimnames(m) <- dimnames(comm)
+            return(m)
+      }
       m <- t(t(comm) / colSums(comm, na.rm = TRUE))
       m[!is.finite(m)] <- 0
       m

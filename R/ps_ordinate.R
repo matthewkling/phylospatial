@@ -25,6 +25,7 @@ ps_ordinate <- function(ps, method = c("cmds", "nmds", "pca"), k = 3, spatial = 
 
       method <- match.arg(method)
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_ordinate()`")
 
       ord <- ps_ordinate_internal(ps, method = method, k = k)
 
@@ -86,6 +87,7 @@ ps_rgb <- function(ps, method = c("nmds", "cmds", "pca"), trans = identity, spat
 
       method <- match.arg(method)
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_rgb()`")
 
       # get occupied-only ordination directly
       ord <- ps_ordinate_internal(ps, method = method, k = 3)

@@ -101,6 +101,10 @@ ps_diversity <- function(ps, metric = c("PD", "PE", "CE", "RPE"), spatial = TRUE
 ps_diversity_internal <- function(ps, metric) {
       tree <- ps$tree
       comm <- ps$comm
+      if(is_sparse(comm)){
+            dense_metrics <- setdiff(metric, sparse_metrics())
+            if(length(dense_metrics) > 0) comm <- as_dense(comm, paste0("Calculating ", paste(dense_metrics, collapse = ", ")))
+      }
       L <- tree$edge.length
       L[L == Inf] <- max(L[L != Inf])
       tips <- tip_indices(tree)
@@ -125,13 +129,13 @@ ps_diversity_internal <- function(ps, metric) {
             d[, i] <- switch(m,
                              # === VECTORIZED (fast) ===
                              "TD"  = rowSums(comm[, tips, drop = FALSE], na.rm = TRUE),
-                             "TE"  = drop(comm[, tips, drop = FALSE] %*% invR[tips]),
+                             "TE"  = as.vector(comm[, tips, drop = FALSE] %*% invR[tips]),
                              "CD"  = rowSums(comm, na.rm = TRUE),
-                             "CE"  = drop(comm %*% invR),
-                             "PD"  = drop(comm %*% L),
-                             "PE"  = drop(comm %*% (L * invR)),
-                             "RPD" = drop(comm %*% L) / rowSums(comm, na.rm = TRUE),
-                             "RPE" = drop(comm %*% (L * invR)) / drop(comm %*% invR),
+                             "CE"  = as.vector(comm %*% invR),
+                             "PD"  = as.vector(comm %*% L),
+                             "PE"  = as.vector(comm %*% (L * invR)),
+                             "RPD" = as.vector(comm %*% L) / rowSums(comm, na.rm = TRUE),
+                             "RPE" = as.vector(comm %*% (L * invR)) / as.vector(comm %*% invR),
 
                              # === ROW-WISE (these need per-row normalization) ===
                              "ShPD" = apply(comm, 1, function(p) {
@@ -164,6 +168,10 @@ ps_diversity_internal <- function(ps, metric) {
       }
       d
 }
+
+
+# metrics that can be calculated directly from sparse community data
+sparse_metrics <- function() c("TD", "TE", "CD", "CE", "PD", "PE", "RPD", "RPE")
 
 
 metrics <- function() c("TD", "TE", "CD", "CE", "PD", "PE", "RPD", "RPE",

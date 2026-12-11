@@ -33,6 +33,7 @@
 ps_regions <- function(ps, k = 5, method = "average", endemism = FALSE, normalize = TRUE){
 
       enforce_ps(ps)
+      ps <- ps_dense(ps, "`ps_regions()`")
 
       if(method == "kmeans"){
             comm <- ps$comm   # already occupied-only
