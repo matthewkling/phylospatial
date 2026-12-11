@@ -42,7 +42,12 @@ ps_quantize(ps, site_groups = NULL, wt_row = NULL, wt_col = NULL, ...)
 
 ## Value
 
-A randomized version of `ps`
+A randomized version of `ps`. If `ps` stores its community data as a
+sparse matrix (see the `sparse` argument to
+[`phylospatial()`](https://matthewkling.github.io/phylospatial/reference/phylospatial.md)),
+so does the result; the terminal taxon community matrix is converted to
+a dense matrix for randomization, subject to the size limit described
+there.
 
 ## Details
 

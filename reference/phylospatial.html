@@ -61,7 +61,8 @@ are a phylogenetic tree and an community data set.</p>
 <span>  check <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  area_tol <span class="op">=</span> <span class="fl">0.01</span>,</span>
 <span>  rescale <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sum1"</span>, <span class="st">"tip1"</span>, <span class="st">"raw"</span><span class="op">)</span>,</span>
-<span>  site_weight <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  site_weight <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  sparse <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -71,7 +72,8 @@ are a phylogenetic tree and an community data set.</p>
 
 <dl><dt id="arg-comm">comm<a class="anchor" aria-label="anchor" href="#arg-comm"></a></dt>
 <dd><p>Community data representing the distribution of terminal taxa across sites. Can be a matrix with a column per terminal and
-a row per site, a <a href="https://rspatial.github.io/terra/reference/SpatRaster-class.html" class="external-link">SpatRaster</a> with one layer per terminal, or a <code>sf</code> data with a column per terminal. Taxa whose names do
+a row per site (either a base R matrix or a sparse matrix from the <code>Matrix</code> package), a <a href="https://rspatial.github.io/terra/reference/SpatRaster-class.html" class="external-link">SpatRaster</a> with one layer per
+terminal, or a <code>sf</code> data with a column per terminal. Taxa whose names do
 not match between column/layer names in <code>comm</code> and tip labels in <code>tree</code> will be dropped with a warning (unless <code>build = FALSE</code>).</p></dd>
 
 
@@ -92,13 +94,16 @@ This determines how community values for clades are calculated from the values f
 a clade is considered present in a site if any terminal in the clade is present. If "probability," clade probabilities are calculated
 as the probability that at least one terminal is present in a site. If "abundance," clade abundances are calculated as the sum of
 abundances for terminals in the clade in a site. If "auto," an attempt is made to guess which of these three data types was provided.
-This argument is ignored if <code>clade_fun</code> is provided, or if <code>build = FALSE</code>. If "other", a custom <code>clade_fun</code> must be supplied.</p></dd>
+If <code>clade_fun</code> is provided, it is used to calculate clade values instead, but <code>data_type</code> is still used to validate the data
+and to determine which methods are available in other functions (e.g. the null models in <code><a href="ps_rand.html">ps_rand()</a></code>). This argument is ignored
+if <code>build = FALSE</code>. If "other", a custom <code>clade_fun</code> must be supplied.</p></dd>
 
 
 <dt id="arg-clade-fun">clade_fun<a class="anchor" aria-label="anchor" href="#arg-clade-fun"></a></dt>
 <dd><p>Function to calculate the local community weight for a clade based on community weights for tips found in a given location.
 Must be either NULL (the default, in which case the default function for the selected <code>data_type</code> is used) or a summary function that
-takes a numeric vector and returns a single numeric output. Ignored if <code>comm</code> already includes clade ranges.</p></dd>
+takes a numeric vector and returns a single numeric output. A custom function is applied to the values of all terminals in each
+clade, which is slower than the built-in calculations for large phylogenies. Ignored if <code>comm</code> already includes clade ranges.</p></dd>
 
 
 <dt id="arg-build">build<a class="anchor" aria-label="anchor" href="#arg-build"></a></dt>
@@ -136,6 +141,11 @@ area (or length, for lines) as calculated by <code><a href="ps_area.html">ps_are
 value per site (including unoccupied sites). Values must be positive for occupied sites, and are rescaled to have a mean of 1
 across occupied sites. See the "Site weights" section below.</p></dd>
 
+
+<dt id="arg-sparse">sparse<a class="anchor" aria-label="anchor" href="#arg-sparse"></a></dt>
+<dd><p>Logical indicating whether to store the community matrix as a sparse matrix (<code>TRUE</code>) or a dense matrix (<code>FALSE</code>,
+the default). See the "Sparse data" section below.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -147,7 +157,7 @@ across occupied sites. See the "Site weights" section below.</p></dd>
 
 <dt>"comm":</dt>
 <dd><p>Community matrix containing only occupied sites, including a column for every terminal taxon
-and every larger clade. Column order corresponds to tree edge order.</p></dd>
+and every larger clade. Column order corresponds to tree edge order. This is a sparse <code>dgCMatrix</code> if <code>sparse = TRUE</code>.</p></dd>
 
 <dt>"spatial":</dt>
 <dd><p>A <code>SpatRaster</code> or <code>sf</code> providing spatial coordinates for all sites (including unoccupied).
@@ -183,6 +193,23 @@ automatically expand occupied-only data back to the full spatial extent.</p>
 <p>If your data are in the form of occurrence point localities (e.g. from GBIF or BIEN) rather
 than a gridded community data set, use <code><a href="ps_grid.html">ps_grid()</a></code> to rasterize the points onto a spatial grid
 before passing the result to this function.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="sparse-data">Sparse data<a class="anchor" aria-label="anchor" href="#sparse-data"></a></h2>
+
+
+<p>For large data sets in which most taxa are absent from most sites, setting <code>sparse = TRUE</code> stores the community matrix as a sparse
+<code>dgCMatrix</code> from the <code>Matrix</code> package, which records only the nonzero values. This can use much less memory and make
+construction and some analyses much faster. Any type of <code>comm</code> input can be used: sparse inputs are used directly, dense matrices
+and <code>sf</code> data are converted, and <code>SpatRaster</code> data are read and converted in blocks of rows, so that a dense copy of the full data
+set is never held in memory. <code>NA</code> values are treated as zeros. With <code>sparse = FALSE</code>, sparse inputs are converted to dense
+matrices. Custom <code>clade_fun</code>s cannot currently be used with sparse data.</p>
+<p>Sparse data are supported directly by <code><a href="ps_diversity.html">ps_diversity()</a></code> (except for the <code>"ShPD"</code>, <code>"ShPE"</code>, <code>"SiPD"</code>, <code>"SiPE"</code>, <code>"MPDT"</code>,
+<code>"MPDN"</code>, <code>"VPDT"</code>, and <code>"VPDN"</code> metrics), <code><a href="ps_prioritize.html">ps_prioritize()</a></code>, <code><a href="ps_prioritizr.html">ps_prioritizr()</a></code> with <code>spatial = FALSE</code>, <code><a href="ps_performance.html">ps_performance()</a></code>,
+and <code><a href="ps_get_comm.html">ps_get_comm()</a></code> with <code>spatial = FALSE</code>. Other functions, and options that return spatial layers for every taxon, convert the
+community matrix to a dense matrix. To avoid unexpectedly exhausting memory, these conversions give an error if the dense matrix
+would be larger than a size limit, which is 2 GB by default and can be changed with <code>options(phylospatial.dense_limit = x)</code>,
+where <code>x</code> is a size in GB.</p>
     </div>
     <div class="section level2">
     <h2 id="site-weights">Site weights<a class="anchor" aria-label="anchor" href="#site-weights"></a></h2>

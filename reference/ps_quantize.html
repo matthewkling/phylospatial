@@ -80,7 +80,9 @@ a weight matrix gives an error. Use <code>site_groups</code> instead. See <code>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A randomized version of <code>ps</code></p>
+    <p>A randomized version of <code>ps</code>. If <code>ps</code> stores its community data as a sparse matrix (see the <code>sparse</code> argument
+to <code><a href="phylospatial.html">phylospatial()</a></code>), so does the result; the terminal taxon community matrix is converted to a dense matrix for
+randomization, subject to the size limit described there.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

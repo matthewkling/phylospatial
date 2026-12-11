@@ -2,7 +2,65 @@
 
 ## phylospatial (development version)
 
+- Bug fix:
+  [`ps_quantize()`](https://matthewkling.github.io/phylospatial/reference/ps_quantize.md)
+  dropped the site weights of its input, so randomized data sets always
+  weighted sites equally, and it rescaled the tree with the default
+  `rescale = "sum1"` regardless of how the input’s tree was scaled,
+  changing its branch lengths if the input used `rescale = "tip1"`.
+  Randomized data sets now keep the input’s site weights and branch
+  lengths. (`ps_rand(fun = "quantize")` was not affected.)
+
+- Sparse community data:
+  [`phylospatial()`](https://matthewkling.github.io/phylospatial/reference/phylospatial.md)
+  gains a `sparse` argument. With `sparse = TRUE`, the community matrix
+  is stored as a sparse `dgCMatrix` from the `Matrix` package, which can
+  greatly reduce memory use and computation time for large data sets in
+  which most taxa are absent from most sites. `comm` can now also be a
+  sparse matrix, and `SpatRaster` data are converted to sparse form in
+  blocks, without holding a dense copy of the full data set in memory.
+  Clade ranges are built directly in sparse form.
+  [`ps_diversity()`](https://matthewkling.github.io/phylospatial/reference/ps_diversity.md)
+  (for most metrics),
+  [`ps_prioritize()`](https://matthewkling.github.io/phylospatial/reference/ps_prioritize.md),
+  [`ps_prioritizr()`](https://matthewkling.github.io/phylospatial/reference/ps_prioritizr.md)
+  (with `spatial = FALSE`),
+  [`ps_performance()`](https://matthewkling.github.io/phylospatial/reference/ps_performance.md),
+  and `ps_get_comm(spatial = FALSE)` work with sparse data directly, and
+  [`ps_quantize()`](https://matthewkling.github.io/phylospatial/reference/ps_quantize.md)
+  returns sparse objects for sparse inputs; other functions convert it
+  to a dense matrix, giving an error if the dense matrix would exceed a
+  size limit, which can be set with `options(phylospatial.dense_limit)`
+  (in GB; the default is 2). `Matrix` is now a required dependency.
+
+- Bug fix: a custom `clade_fun` passed to
+  [`phylospatial()`](https://matthewkling.github.io/phylospatial/reference/phylospatial.md)
+  was ignored unless `data_type = "other"`, and clade ranges were
+  instead built with the default function for the detected or specified
+  data type. Custom clade functions are now used whenever they are
+  supplied, both by
+  [`phylospatial()`](https://matthewkling.github.io/phylospatial/reference/phylospatial.md)
+  and when
+  [`ps_rand()`](https://matthewkling.github.io/phylospatial/reference/ps_rand.md)
+  rebuilds clade ranges for randomized communities. `data_type` is still
+  used to validate the data and to determine which null models apply.
+
+- `phylospatial` now requires `vegan` 2.7-0 or later, which provides the
+  `designdist2()` function used by
+  [`ps_dissim_focal()`](https://matthewkling.github.io/phylospatial/reference/ps_dissim_focal.md).
+
+- Faster construction of `phylospatial` objects and
+  [`ps_rand()`](https://matthewkling.github.io/phylospatial/reference/ps_rand.md)
+  randomizations: for the built-in data types, clade ranges are now
+  built from the ranges of each clade’s immediate children rather than
+  from all of its descendant tips. Results are unchanged (to within
+  floating-point rounding), but the cost now scales with the number of
+  branches rather than the total size of all clades, a large saving for
+  big phylogenies.
+
 ## phylospatial 1.7.0
+
+CRAN release: 2026-11-17
 
 - Bug fix: the default `ps_rand(fun = "tip_shuffle")` null model did not
   randomize anything. It shuffled the tip names of the community matrix

@@ -108,8 +108,10 @@ Unoccupied cells are excluded from the community matrix for performance;
 their indices can be recovered from `ps$occupied`, which records which
 rows in the original raster correspond to rows in `comm`. The total
 number of sites including unoccupied cells is stored in `ps$n_sites`.
-Let’s take a look at the matrix. We can also `plot` the community data,
-which re-casts it as a spatial data set (a raster, in this case).
+(For large datasets, the matrix can instead be stored in a sparse
+format; see “Large data sets” below.) Let’s take a look at the matrix.
+We can also `plot` the community data, which re-casts it as a spatial
+data set (a raster, in this case).
 
 ``` r
 
@@ -291,6 +293,83 @@ plot(ps, "tree", type = "fan", show.tip.label = FALSE)
 ```
 
 ![](phylospatial-data_files/figure-html/moss-2.png)
+
+## Large data sets
+
+By default, the community matrix is stored as an ordinary dense matrix,
+which holds a value for every combination of site and lineage. Since a
+tree with *n* terminals has about 2*n* lineages, this can get large: a
+data set with 30,000 species and a million grid cells would need about
+500 GB of memory. In data sets like this, though, most taxa are absent
+from most sites, and setting `sparse = TRUE` stores the community matrix
+as a sparse matrix (a `dgCMatrix` from the `Matrix` package) that
+records only the nonzero values. Clade ranges are then built directly in
+sparse form, and `SpatRaster` inputs are read and converted in blocks,
+so a dense copy of the full data set is never held in memory. `comm` can
+also be supplied as a sparse matrix in the first place.
+
+To see how this works, let’s convert the moss probabilities to
+presence-absence data and build both dense and sparse versions of the
+data set:
+
+``` r
+
+moss_binary <- moss_comm > 0.5
+dense_ps <- phylospatial(moss_binary, moss_tree)
+sparse_ps <- phylospatial(moss_binary, moss_tree, sparse = TRUE)
+class(sparse_ps$comm)
+#> [1] "dgCMatrix"
+#> attr(,"package")
+#> [1] "Matrix"
+
+# fraction of values that are nonzero
+Matrix::nnzero(sparse_ps$comm) / length(sparse_ps$comm)
+#> [1] 0.1168569
+
+# memory used by the community matrix
+format(object.size(dense_ps$comm), units = "Kb")
+#> [1] "1673.7 Kb"
+format(object.size(sparse_ps$comm), units = "Kb")
+#> [1] "345.3 Kb"
+```
+
+Only about 12% of the values are nonzero, so the sparse matrix is about
+a fifth the size of the dense one. Sparse storage pays off only when
+most values are zero, though: each stored value takes more memory than a
+value in a dense matrix, so a sparse matrix is smaller only if fewer
+than about two thirds of its values are nonzero, and computations are
+faster only when the fraction is lower still. Keep in mind that clades
+are more widespread than terminals, with deep clades occurring almost
+everywhere, so a matrix including clades is denser than the terminal
+data alone. Continuous data such as modeled occurrence probabilities are
+often small but nonzero nearly everywhere; the original moss
+probabilities are nonzero in about 90% of the community matrix, so
+sparse storage wouldn’t help there.
+
+A sparse data set gives the same results as a dense one. Some functions,
+including
+[`ps_diversity()`](https://matthewkling.github.io/phylospatial/reference/ps_diversity.md),
+[`ps_prioritize()`](https://matthewkling.github.io/phylospatial/reference/ps_prioritize.md),
+and
+[`ps_prioritizr()`](https://matthewkling.github.io/phylospatial/reference/ps_prioritizr.md),
+work with sparse data directly, while others, such as
+[`ps_dissim()`](https://matthewkling.github.io/phylospatial/reference/ps_dissim.md)
+and
+[`ps_rand()`](https://matthewkling.github.io/phylospatial/reference/ps_rand.md),
+convert the community matrix to a dense matrix internally. To prevent
+these conversions from unexpectedly exhausting memory, they give an
+error if the dense matrix would be larger than 2 GB. You can raise this
+limit with `options(phylospatial.dense_limit = x)`, where `x` is a size
+in GB. See the “Sparse data” section of
+[`?phylospatial`](https://matthewkling.github.io/phylospatial/reference/phylospatial.md)
+for details.
+
+``` r
+
+all.equal(ps_diversity(dense_ps, spatial = FALSE), 
+          ps_diversity(sparse_ps, spatial = FALSE))
+#> [1] TRUE
+```
 
 ## Non-phylogenetic data
 

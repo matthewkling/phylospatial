@@ -178,9 +178,10 @@ the community matrix for performance; their indices can be recovered
 from <code>ps$occupied</code>, which records which rows in the original
 raster correspond to rows in <code>comm</code>. The total number of
 sites including unoccupied cells is stored in <code>ps$n_sites</code>.
-Let’s take a look at the matrix. We can also <code>plot</code> the
-community data, which re-casts it as a spatial data set (a raster, in
-this case).</p>
+(For large datasets, the matrix can instead be stored in a sparse
+format; see “Large data sets” below.) Let’s take a look at the matrix.
+We can also <code>plot</code> the community data, which re-casts it as a
+spatial data set (a raster, in this case).</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/headtail.html" class="external-link">head</a></span><span class="op">(</span><span class="va">ps</span><span class="op">$</span><span class="va">comm</span><span class="op">)</span></span>
 <span><span class="co">#&gt;         clade1    clade2        t5         t4    clade3          t3         t1</span></span>
@@ -342,6 +343,71 @@ evolutionary relationships. We’ll then pass these to
 <p><img src="phylospatial-data_files/figure-html/moss-2.png" class="r-plt" alt="" width="576"></p>
 </div>
 <div class="section level2">
+<h2 id="large-data-sets">Large data sets<a class="anchor" aria-label="anchor" href="#large-data-sets"></a>
+</h2>
+<p>By default, the community matrix is stored as an ordinary dense
+matrix, which holds a value for every combination of site and lineage.
+Since a tree with <em>n</em> terminals has about 2<em>n</em> lineages,
+this can get large: a data set with 30,000 species and a million grid
+cells would need about 500 GB of memory. In data sets like this, though,
+most taxa are absent from most sites, and setting
+<code>sparse = TRUE</code> stores the community matrix as a sparse
+matrix (a <code>dgCMatrix</code> from the <code>Matrix</code> package)
+that records only the nonzero values. Clade ranges are then built
+directly in sparse form, and <code>SpatRaster</code> inputs are read and
+converted in blocks, so a dense copy of the full data set is never held
+in memory. <code>comm</code> can also be supplied as a sparse matrix in
+the first place.</p>
+<p>To see how this works, let’s convert the moss probabilities to
+presence-absence data and build both dense and sparse versions of the
+data set:</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">moss_binary</span> <span class="op">&lt;-</span> <span class="va">moss_comm</span> <span class="op">&gt;</span> <span class="fl">0.5</span></span>
+<span><span class="va">dense_ps</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/phylospatial.html">phylospatial</a></span><span class="op">(</span><span class="va">moss_binary</span>, <span class="va">moss_tree</span><span class="op">)</span></span>
+<span><span class="va">sparse_ps</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/phylospatial.html">phylospatial</a></span><span class="op">(</span><span class="va">moss_binary</span>, <span class="va">moss_tree</span>, sparse <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/class.html" class="external-link">class</a></span><span class="op">(</span><span class="va">sparse_ps</span><span class="op">$</span><span class="va">comm</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "dgCMatrix"</span></span>
+<span><span class="co">#&gt; attr(,"package")</span></span>
+<span><span class="co">#&gt; [1] "Matrix"</span></span>
+<span></span>
+<span><span class="co"># fraction of values that are nonzero</span></span>
+<span><span class="fu">Matrix</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/Matrix/man/nnzero-methods.html" class="external-link">nnzero</a></span><span class="op">(</span><span class="va">sparse_ps</span><span class="op">$</span><span class="va">comm</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">sparse_ps</span><span class="op">$</span><span class="va">comm</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] 0.1168569</span></span>
+<span></span>
+<span><span class="co"># memory used by the community matrix</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/object.size.html" class="external-link">object.size</a></span><span class="op">(</span><span class="va">dense_ps</span><span class="op">$</span><span class="va">comm</span><span class="op">)</span>, units <span class="op">=</span> <span class="st">"Kb"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "1673.7 Kb"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/format.html" class="external-link">format</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/object.size.html" class="external-link">object.size</a></span><span class="op">(</span><span class="va">sparse_ps</span><span class="op">$</span><span class="va">comm</span><span class="op">)</span>, units <span class="op">=</span> <span class="st">"Kb"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "345.3 Kb"</span></span></code></pre></div>
+<p>Only about 12% of the values are nonzero, so the sparse matrix is
+about a fifth the size of the dense one. Sparse storage pays off only
+when most values are zero, though: each stored value takes more memory
+than a value in a dense matrix, so a sparse matrix is smaller only if
+fewer than about two thirds of its values are nonzero, and computations
+are faster only when the fraction is lower still. Keep in mind that
+clades are more widespread than terminals, with deep clades occurring
+almost everywhere, so a matrix including clades is denser than the
+terminal data alone. Continuous data such as modeled occurrence
+probabilities are often small but nonzero nearly everywhere; the
+original moss probabilities are nonzero in about 90% of the community
+matrix, so sparse storage wouldn’t help there.</p>
+<p>A sparse data set gives the same results as a dense one. Some
+functions, including <code><a href="../reference/ps_diversity.html">ps_diversity()</a></code>,
+<code><a href="../reference/ps_prioritize.html">ps_prioritize()</a></code>, and <code><a href="../reference/ps_prioritizr.html">ps_prioritizr()</a></code>, work
+with sparse data directly, while others, such as
+<code><a href="../reference/ps_dissim.html">ps_dissim()</a></code> and <code><a href="../reference/ps_rand.html">ps_rand()</a></code>, convert the
+community matrix to a dense matrix internally. To prevent these
+conversions from unexpectedly exhausting memory, they give an error if
+the dense matrix would be larger than 2 GB. You can raise this limit
+with <code>options(phylospatial.dense_limit = x)</code>, where
+<code>x</code> is a size in GB. See the “Sparse data” section of
+<code><a href="../reference/phylospatial.html">?phylospatial</a></code> for details.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rspatial.github.io/terra/reference/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="fu"><a href="../reference/ps_diversity.html">ps_diversity</a></span><span class="op">(</span><span class="va">dense_ps</span>, spatial <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>, </span>
+<span>          <span class="fu"><a href="../reference/ps_diversity.html">ps_diversity</a></span><span class="op">(</span><span class="va">sparse_ps</span>, spatial <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
+</div>
+<div class="section level2">
 <h2 id="non-phylogenetic-data">Non-phylogenetic data<a class="anchor" aria-label="anchor" href="#non-phylogenetic-data"></a>
 </h2>
 <p>While the <code>phylospatial</code> library is obviously designed for
@@ -359,7 +425,7 @@ and equal branch lengths. In <code>phylospatial</code>, support for
 non-phylogenetic data is implemented by creating a star phylogeny if no
 phylogeny is provided by the user. Here’s how this looks for the simple
 community data we created above:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ps</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/phylospatial.html">phylospatial</a></span><span class="op">(</span><span class="va">comm</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">ps</span>, <span class="st">"tree"</span>, type <span class="op">=</span> <span class="st">"fan"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="phylospatial-data_files/figure-html/species-1.png" class="r-plt" alt="" width="576"></p>
@@ -430,7 +496,7 @@ along the depth axis while preserving total tree height. Values of
 <p>As an example, let’s rescale our tree to [0, 1] using
 <code>"tip1"</code>, then slice it into deep and shallow halves and
 compare these to a cladogram:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">moss_tree</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/read.tree.html" class="external-link">read.tree</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"moss_tree.nex"</span>, package <span class="op">=</span> <span class="st">"phylospatial"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">tree_01</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tree_scaling.html">rescale_tree</a></span><span class="op">(</span><span class="va">moss_tree</span>, <span class="st">"tip1"</span><span class="op">)</span></span>
 <span><span class="va">tree_deep</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/tree_scaling.html">slice_tree</a></span><span class="op">(</span><span class="va">tree_01</span>, min <span class="op">=</span> <span class="fl">0</span>, max <span class="op">=</span> <span class="fl">0.5</span>, from <span class="op">=</span> <span class="st">"root"</span><span class="op">)</span></span>

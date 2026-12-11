@@ -18,7 +18,8 @@ phylospatial(
   check = TRUE,
   area_tol = 0.01,
   rescale = c("sum1", "tip1", "raw"),
-  site_weight = NULL
+  site_weight = NULL,
+  sparse = FALSE
 )
 ```
 
@@ -27,7 +28,8 @@ phylospatial(
 - comm:
 
   Community data representing the distribution of terminal taxa across
-  sites. Can be a matrix with a column per terminal and a row per site,
+  sites. Can be a matrix with a column per terminal and a row per site
+  (either a base R matrix or a sparse matrix from the `Matrix` package),
   a
   [SpatRaster](https://rspatial.github.io/terra/reference/SpatRaster-class.html)
   with one layer per terminal, or a `sf` data with a column per
@@ -62,9 +64,13 @@ phylospatial(
   probability that at least one terminal is present in a site. If
   "abundance," clade abundances are calculated as the sum of abundances
   for terminals in the clade in a site. If "auto," an attempt is made to
-  guess which of these three data types was provided. This argument is
-  ignored if `clade_fun` is provided, or if `build = FALSE`. If "other",
-  a custom `clade_fun` must be supplied.
+  guess which of these three data types was provided. If `clade_fun` is
+  provided, it is used to calculate clade values instead, but
+  `data_type` is still used to validate the data and to determine which
+  methods are available in other functions (e.g. the null models in
+  [`ps_rand()`](https://matthewkling.github.io/phylospatial/reference/ps_rand.md)).
+  This argument is ignored if `build = FALSE`. If "other", a custom
+  `clade_fun` must be supplied.
 
 - clade_fun:
 
@@ -72,7 +78,9 @@ phylospatial(
   community weights for tips found in a given location. Must be either
   NULL (the default, in which case the default function for the selected
   `data_type` is used) or a summary function that takes a numeric vector
-  and returns a single numeric output. Ignored if `comm` already
+  and returns a single numeric output. A custom function is applied to
+  the values of all terminals in each clade, which is slower than the
+  built-in calculations for large phylogenies. Ignored if `comm` already
   includes clade ranges.
 
 - build:
@@ -126,6 +134,12 @@ phylospatial(
   positive for occupied sites, and are rescaled to have a mean of 1
   across occupied sites. See the "Site weights" section below.
 
+- sparse:
+
+  Logical indicating whether to store the community matrix as a sparse
+  matrix (`TRUE`) or a dense matrix (`FALSE`, the default). See the
+  "Sparse data" section below.
+
 ## Value
 
 A `phylospatial` object, which is a list containing the following
@@ -143,7 +157,8 @@ elements:
 
   Community matrix containing only occupied sites, including a column
   for every terminal taxon and every larger clade. Column order
-  corresponds to tree edge order.
+  corresponds to tree edge order. This is a sparse `dgCMatrix` if
+  `sparse = TRUE`.
 
 - "spatial"::
 
@@ -196,6 +211,37 @@ GBIF or BIEN) rather than a gridded community data set, use
 [`ps_grid()`](https://matthewkling.github.io/phylospatial/reference/ps_grid.md)
 to rasterize the points onto a spatial grid before passing the result to
 this function.
+
+## Sparse data
+
+For large data sets in which most taxa are absent from most sites,
+setting `sparse = TRUE` stores the community matrix as a sparse
+`dgCMatrix` from the `Matrix` package, which records only the nonzero
+values. This can use much less memory and make construction and some
+analyses much faster. Any type of `comm` input can be used: sparse
+inputs are used directly, dense matrices and `sf` data are converted,
+and `SpatRaster` data are read and converted in blocks of rows, so that
+a dense copy of the full data set is never held in memory. `NA` values
+are treated as zeros. With `sparse = FALSE`, sparse inputs are converted
+to dense matrices. Custom `clade_fun`s cannot currently be used with
+sparse data.
+
+Sparse data are supported directly by
+[`ps_diversity()`](https://matthewkling.github.io/phylospatial/reference/ps_diversity.md)
+(except for the `"ShPD"`, `"ShPE"`, `"SiPD"`, `"SiPE"`, `"MPDT"`,
+`"MPDN"`, `"VPDT"`, and `"VPDN"` metrics),
+[`ps_prioritize()`](https://matthewkling.github.io/phylospatial/reference/ps_prioritize.md),
+[`ps_prioritizr()`](https://matthewkling.github.io/phylospatial/reference/ps_prioritizr.md)
+with `spatial = FALSE`,
+[`ps_performance()`](https://matthewkling.github.io/phylospatial/reference/ps_performance.md),
+and
+[`ps_get_comm()`](https://matthewkling.github.io/phylospatial/reference/ps_get_comm.md)
+with `spatial = FALSE`. Other functions, and options that return spatial
+layers for every taxon, convert the community matrix to a dense matrix.
+To avoid unexpectedly exhausting memory, these conversions give an error
+if the dense matrix would be larger than a size limit, which is 2 GB by
+default and can be changed with `options(phylospatial.dense_limit = x)`,
+where `x` is a size in GB.
 
 ## Site weights
 
