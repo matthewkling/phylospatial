@@ -20,7 +20,7 @@ Imports:
     stats,
     terra,
     utils,
-    vegan
+    vegan (>= 2.7-0)
 Suggests:
     canaper,
     furrr,

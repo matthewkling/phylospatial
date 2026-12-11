@@ -135,8 +135,16 @@ get_clade_fun <- function(data_type){
 # For the built-in data types, each clade is computed from its child clades in postorder, which gives the same
 # values as computing it from all of its descendant terminals (since "any", "1 - prod(1 - x)", and "sum" are all
 # associative) at a cost proportional to the number of edges rather than the total size of all clades.
-# Custom `clade_fun`s (data_type "other") are not assumed to be associative, so they are applied to all descendant
-# terminals; `descendants` can be precomputed for these to speed up repeated calls.
+# Custom `clade_fun`s are not assumed to be associative, so they are applied to all descendant terminals;
+# `descendants` can be precomputed for these to speed up repeated calls.
+# Whether `clade_fun` is NULL or the default for a built-in `data_type`, in which case clade ranges can be
+# built with the fast data-type-specific code in `build_tree_ranges()` rather than by calling `clade_fun`.
+is_default_clade_fun <- function(clade_fun, data_type){
+      data_type %in% c("binary", "probability", "abundance") &&
+            (is.null(clade_fun) || identical(clade_fun, get_clade_fun(data_type), ignore.environment = TRUE))
+}
+
+
 build_tree_ranges <- function(tree, tip_comm, clade_fun, data_type, descendants = NULL){
 
       ntaxa <- nrow(tree$edge)
@@ -152,7 +160,7 @@ build_tree_ranges <- function(tree, tip_comm, clade_fun, data_type, descendants 
       # Handle internal nodes
       internal_edges <- which(nodes > ntips)
 
-      if(data_type %in% c("binary", "probability", "abundance")){
+      if(is_default_clade_fun(clade_fun, data_type)){
 
             combine <- switch(data_type,
                               "binary" = function(x) as.integer(rowSums(x) > 0),

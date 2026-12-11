@@ -159,7 +159,7 @@ ps_rand <- function(ps,
       tip_comm <- ps$comm[, tip_indices(tree)]
 
       # Precompute descendants for fast tree range building (only needed for custom clade functions)
-      descendants <- if(data_type %in% c("binary", "probability", "abundance")) NULL else precompute_descendants(tree)
+      descendants <- if(is_default_clade_fun(clade_fun, data_type)) NULL else precompute_descendants(tree)
 
       # Observed diversity (occupied-only, not expanded)
       div <- ps_diversity_internal(ps, metric = metric)

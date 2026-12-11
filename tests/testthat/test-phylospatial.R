@@ -40,3 +40,31 @@ test_that("functions work without a phylogeny", {
       expect_no_error(ps_diversity(ps))
       expect_no_error(ps_dissim(ps))
 })
+
+
+test_that("custom clade_fun is used to build clade ranges", {
+      set.seed(1)
+      ps <- ps_simulate(data_type = "probability")
+      comm <- ps_expand(ps, ps_get_comm(ps, spatial = FALSE))
+      clade <- ps$tree$edge[, 2] > length(ps$tree$tip.label)
+
+      default <- suppressMessages(phylospatial(comm, ps$tree))
+      custom <- suppressMessages(phylospatial(comm, ps$tree, clade_fun = max))
+      expect_equal(custom$data_type, "probability")
+      expect_false(isTRUE(all.equal(default$comm[, clade], custom$comm[, clade])))
+
+      # each clade value is the max of its descendant tips
+      tc <- custom$comm[, !clade]
+      colnames(tc) <- ps$tree$tip.label[ps$tree$edge[!clade, 2]]
+      node <- ps$tree$edge[which(clade)[1], 2]
+      tips <- ape::extract.clade(ps$tree, node)$tip.label
+      expect_equal(custom$comm[, which(clade)[1]], apply(tc[, tips], 1, max))
+
+      # the default function, supplied explicitly, gives the default result
+      explicit <- suppressMessages(phylospatial(comm, ps$tree, data_type = "probability",
+                                                clade_fun = function(x) 1 - prod(1 - x)))
+      expect_equal(explicit$comm, default$comm)
+
+      # randomizations rebuild clade ranges with the custom function
+      expect_no_error(ps_rand(custom, fun = "tip_shuffle", n_rand = 2, progress = FALSE))
+})

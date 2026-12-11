@@ -37,10 +37,13 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 #' a clade is considered present in a site if any terminal in the clade is present. If "probability," clade probabilities are calculated
 #' as the probability that at least one terminal is present in a site. If "abundance," clade abundances are calculated as the sum of
 #' abundances for terminals in the clade in a site. If "auto," an attempt is made to guess which of these three data types was provided.
-#' This argument is ignored if `clade_fun` is provided, or if `build = FALSE`. If "other", a custom `clade_fun` must be supplied.
+#' If `clade_fun` is provided, it is used to calculate clade values instead, but `data_type` is still used to validate the data
+#' and to determine which methods are available in other functions (e.g. the null models in [ps_rand()]). This argument is ignored
+#' if `build = FALSE`. If "other", a custom `clade_fun` must be supplied.
 #' @param clade_fun Function to calculate the local community weight for a clade based on community weights for tips found in a given location.
 #' Must be either NULL (the default, in which case the default function for the selected `data_type` is used) or a summary function that
-#' takes a numeric vector and returns a single numeric output. Ignored if \code{comm} already includes clade ranges.
+#' takes a numeric vector and returns a single numeric output. A custom function is applied to the values of all terminals in each
+#' clade, which is slower than the built-in calculations for large phylogenies. Ignored if \code{comm} already includes clade ranges.
 #' @param build Logical indicating whether \code{comm} already includes clade ranges that should be used instead of building new ones.
 #'    Default is `TRUE`. If `FALSE`, `clade_fun` is ignored, no checks are performed to harmonize the tip labels and the community data, and
 #'    the columns of \code{comm} must exactly match the order of `tree` edges including tips and larger clades. If clade ranges are included in

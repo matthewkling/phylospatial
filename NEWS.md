@@ -1,5 +1,9 @@
 # phylospatial (development version)
 
+* Bug fix: a custom `clade_fun` passed to `phylospatial()` was ignored unless `data_type = "other"`, and clade ranges were instead built with the default function for the detected or specified data type. Custom clade functions are now used whenever they are supplied, both by `phylospatial()` and when `ps_rand()` rebuilds clade ranges for randomized communities. `data_type` is still used to validate the data and to determine which null models apply.
+
+* `phylospatial` now requires `vegan` 2.7-0 or later, which provides the `designdist2()` function used by `ps_dissim_focal()`.
+
 * Faster construction of `phylospatial` objects and `ps_rand()` randomizations: for the built-in data types, clade ranges are now built from the ranges of each clade's immediate children rather than from all of its descendant tips. Results are unchanged (to within floating-point rounding), but the cost now scales with the number of branches rather than the total size of all clades, a large saving for big phylogenies.
 
 # phylospatial 1.7.0
