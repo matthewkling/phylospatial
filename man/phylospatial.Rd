@@ -115,9 +115,10 @@ before passing the result to this function.
 For large data sets in which most taxa are absent from most sites, setting \code{sparse = TRUE} stores the community matrix as a sparse
 \code{dgCMatrix} from the \code{Matrix} package, which records only the nonzero values. This can use much less memory and make
 construction and some analyses much faster. Any type of \code{comm} input can be used: sparse inputs are used directly, dense matrices
-and \code{sf} data are converted, and \code{SpatRaster} data are read and converted in blocks of rows, so that a dense copy of the full data
-set is never held in memory. \code{NA} values are treated as zeros. With \code{sparse = FALSE}, sparse inputs are converted to dense
-matrices. Custom \code{clade_fun}s cannot currently be used with sparse data.
+and \code{sf} data are converted, and \code{SpatRaster} data are read and converted a layer at a time (or in blocks of rows, for files
+containing multiple layers), so that a dense copy of the full data set is never held in memory. \code{NA} values are treated as
+zeros. With \code{sparse = FALSE}, sparse inputs are converted to dense matrices. Custom \code{clade_fun}s cannot currently be used with
+sparse data.
 
 Sparse data are supported directly by \code{\link[=ps_diversity]{ps_diversity()}} (except for the \code{"ShPD"}, \code{"ShPE"}, \code{"SiPD"}, \code{"SiPE"}, \code{"MPDT"},
 \code{"MPDN"}, \code{"VPDT"}, and \code{"VPDN"} metrics), \code{\link[=ps_prioritize]{ps_prioritize()}}, \code{\link[=ps_prioritizr]{ps_prioritizr()}} with \code{spatial = FALSE}, \code{\link[=ps_performance]{ps_performance()}},

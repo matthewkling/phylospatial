@@ -45,6 +45,19 @@ test_that("sparse construction works with sparse, SpatRaster, and sf inputs", {
             expect_equal(unname(as.matrix(rast_to_sparse(r, block_size = bs))), unname(v))
       }
 
+      # file-backed rasters: single-layer files are read whole, multi-layer files in blocks of rows
+      dir <- tempfile()
+      dir.create(dir)
+      on.exit(unlink(dir, recursive = TRUE))
+      f <- file.path(dir, paste0(names(r), ".tif"))
+      for(k in 1:3) terra::writeRaster(r[[k]], f[k], datatype = "FLT8S")
+      terra::writeRaster(r[[4:terra::nlyr(r)]], file.path(dir, "multi.tif"), datatype = "FLT8S")
+      rf <- c(terra::rast(f[1:3]), terra::rast(file.path(dir, "multi.tif")))
+      expect_equal(nrow(terra::sources(rf, nlyr = TRUE)), 4)
+      expect_equal(unname(as.matrix(rast_to_sparse(rf))), unname(v))
+      expect_equal(unname(as.matrix(rast_to_sparse(rf, block_size = 1))), unname(v))
+      expect_equal(colnames(rast_to_sparse(rf)), names(r))
+
       # sf input
       m <- moss("poly")
       x <- ps_get_comm(m)
@@ -64,6 +77,7 @@ test_that("sparse construction treats NAs as zeros and rejects custom clade func
       expect_error(suppressMessages(phylospatial(p$comm, p$d$tree, sparse = TRUE, clade_fun = max)),
                    "Custom `clade_fun`s are not supported")
       expect_error(phylospatial(p$comm, p$d$tree, sparse = NA), "`sparse` must be TRUE or FALSE")
+      expect_error(check_nnz(2^31), "more than the maximum")
 })
 
 

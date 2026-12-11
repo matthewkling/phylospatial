@@ -131,7 +131,7 @@ plot(ps, "tree", type = "fan", show.tip.label = FALSE)
 
 ## Large data sets
 
-By default, the community matrix is stored as an ordinary dense matrix, which holds a value for every combination of site and lineage. Since a tree with *n* terminals has about 2*n* lineages, this can get large: a data set with 30,000 species and a million grid cells would need about 500 GB of memory. In data sets like this, though, most taxa are absent from most sites, and setting `sparse = TRUE` stores the community matrix as a sparse matrix (a `dgCMatrix` from the `Matrix` package) that records only the nonzero values. Clade ranges are then built directly in sparse form, and `SpatRaster` inputs are read and converted in blocks, so a dense copy of the full data set is never held in memory. `comm` can also be supplied as a sparse matrix in the first place.
+By default, the community matrix is stored as an ordinary dense matrix, which holds a value for every combination of site and lineage. Since a tree with *n* terminals has about 2*n* lineages, this can get large: a data set with 30,000 species and a million grid cells would need about 500 GB of memory. In data sets like this, though, most taxa are absent from most sites, and setting `sparse = TRUE` stores the community matrix as a sparse matrix (a `dgCMatrix` from the `Matrix` package) that records only the nonzero values. Clade ranges are then built directly in sparse form, and `SpatRaster` inputs are read and converted a piece at a time, so a dense copy of the full data set is never held in memory. `comm` can also be supplied as a sparse matrix in the first place.
 
 To see how this works, let's convert the moss probabilities to presence-absence data and build both dense and sparse versions of the data set:
 

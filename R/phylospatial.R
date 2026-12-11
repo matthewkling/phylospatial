@@ -86,9 +86,10 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 #' For large data sets in which most taxa are absent from most sites, setting `sparse = TRUE` stores the community matrix as a sparse
 #' `dgCMatrix` from the `Matrix` package, which records only the nonzero values. This can use much less memory and make
 #' construction and some analyses much faster. Any type of `comm` input can be used: sparse inputs are used directly, dense matrices
-#' and `sf` data are converted, and `SpatRaster` data are read and converted in blocks of rows, so that a dense copy of the full data
-#' set is never held in memory. `NA` values are treated as zeros. With `sparse = FALSE`, sparse inputs are converted to dense
-#' matrices. Custom `clade_fun`s cannot currently be used with sparse data.
+#' and `sf` data are converted, and `SpatRaster` data are read and converted a layer at a time (or in blocks of rows, for files
+#' containing multiple layers), so that a dense copy of the full data set is never held in memory. `NA` values are treated as
+#' zeros. With `sparse = FALSE`, sparse inputs are converted to dense matrices. Custom `clade_fun`s cannot currently be used with
+#' sparse data.
 #'
 #' Sparse data are supported directly by [ps_diversity()] (except for the `"ShPD"`, `"ShPE"`, `"SiPD"`, `"SiPE"`, `"MPDT"`,
 #' `"MPDN"`, `"VPDT"`, and `"VPDN"` metrics), [ps_prioritize()], [ps_prioritizr()] with `spatial = FALSE`, [ps_performance()],

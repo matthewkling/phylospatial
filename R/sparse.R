@@ -61,9 +61,51 @@ ps_dense <- function(ps, what = "This function"){
 }
 
 
-# Read the cell values of a multi-layer SpatRaster into a sparse matrix (cells x layers), reading blocks of rows
-# so that the full dense matrix is never held in memory. NA values are treated as zero.
+# stop if a sparse matrix would have more nonzero values than the Matrix package supports
+check_nnz <- function(n){
+      if(n > .Machine$integer.max) stop("The community data contain ", format(n, big.mark = ","), " nonzero values, ",
+                                        "more than the maximum of ", format(.Machine$integer.max, big.mark = ","),
+                                        " supported for sparse matrices.", call. = FALSE)
+}
+
+
+# Read the cell values of a multi-layer SpatRaster into a sparse matrix (cells x layers) without holding a dense copy
+# of the full data set in memory. NA values are treated as zero. Layers are read in groups by source file: a layer that
+# is the only one in its file is read whole, which is fastest for stacks with a file per taxon, while files with
+# multiple layers are read in blocks of rows (of about `block_size` values), since reading a single layer from a
+# multi-layer file can require reading the whole file.
 rast_to_sparse <- function(r, block_size = 1e7){
+      nl <- terra::nlyr(r)
+      I <- vector("list", nl) # row indices of nonzero values in each layer
+      X <- vector("list", nl) # nonzero values in each layer
+
+      src <- terra::sources(r, nlyr = TRUE)
+      layer_groups <- split(seq_len(nl), rep(seq_len(nrow(src)), src$nlyr))
+      for(layers in layer_groups){
+            if(length(layers) == 1){
+                  v <- terra::values(r[[layers]], mat = FALSE)
+                  i <- which(v != 0)
+                  I[[layers]] <- i
+                  X[[layers]] <- v[i]
+            }else{
+                  m <- rast_rows_to_sparse(r[[layers]], block_size)
+                  for(k in seq_along(layers)){
+                        idx <- seq.int(m@p[k] + 1L, length.out = m@p[k + 1L] - m@p[k])
+                        I[[layers[k]]] <- m@i[idx] + 1L
+                        X[[layers[k]]] <- m@x[idx]
+                  }
+            }
+      }
+
+      check_nnz(sum(as.numeric(lengths(I))))
+      methods::new("dgCMatrix", Dim = as.integer(c(terra::ncell(r), nl)), p = c(0L, cumsum(lengths(I))),
+                   i = unlist(I, use.names = FALSE) - 1L, x = as.numeric(unlist(X, use.names = FALSE)),
+                   Dimnames = list(NULL, names(r)))
+}
+
+
+# Read a multi-layer SpatRaster into a sparse matrix in blocks of rows (see `rast_to_sparse()`)
+rast_rows_to_sparse <- function(r, block_size = 1e7){
       nr <- terra::nrow(r)
       nc <- terra::ncol(r)
       nl <- terra::nlyr(r)
@@ -82,7 +124,7 @@ rast_to_sparse <- function(r, block_size = 1e7){
       sparseMatrix(i = unlist(Map(function(b, o) b@i + 1L + o, blocks, offsets), use.names = FALSE),
                    j = unlist(lapply(blocks, function(b) b@j + 1L), use.names = FALSE),
                    x = unlist(lapply(blocks, function(b) b@x), use.names = FALSE),
-                   dims = c(nr * nc, nl), dimnames = list(NULL, names(r)))
+                   dims = c(nr * nc, nl))
 }
 
 
@@ -126,6 +168,7 @@ build_tree_ranges_sparse <- function(tree, tip_comm, data_type){
             X[[e]] <- if(data_type == "probability") -expm1(out) else out # 1 - prod(1 - x)
       }
 
+      check_nnz(sum(as.numeric(lengths(I))))
       methods::new("dgCMatrix", Dim = c(n, ne), p = c(0L, cumsum(lengths(I))),
                    i = unlist(I, use.names = FALSE) - 1L, x = unlist(X, use.names = FALSE))
 }
