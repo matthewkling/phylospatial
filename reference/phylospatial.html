@@ -202,9 +202,14 @@ before passing the result to this function.</p>
 <code>dgCMatrix</code> from the <code>Matrix</code> package, which records only the nonzero values. This can use much less memory and make
 construction and some analyses much faster. Any type of <code>comm</code> input can be used: sparse inputs are used directly, dense matrices
 and <code>sf</code> data are converted, and <code>SpatRaster</code> data are read and converted a layer at a time (or in blocks of rows, for files
-containing multiple layers), so that a dense copy of the full data set is never held in memory. <code>NA</code> values are treated as
-zeros. With <code>sparse = FALSE</code>, sparse inputs are converted to dense matrices. Custom <code>clade_fun</code>s cannot currently be used with
-sparse data.</p>
+containing multiple layers), so that a dense copy of the full data set is never held in memory. With <code>sparse = FALSE</code>, sparse
+inputs are converted to dense matrices. Custom <code>clade_fun</code>s cannot currently be used with sparse data.</p>
+<p>Sparse matrices cannot contain <code>NA</code> values, so <code>NA</code>s in <code>comm</code> are treated as zeros (absences) when <code>sparse = TRUE</code>. This
+gives the same results as dense storage when <code>NA</code>s mark sites where no taxa have data, such as cells outside the study
+area, since these sites are excluded either way. But results can differ for sites that have <code>NA</code>s for some taxa and values
+for others: dense storage keeps these <code>NA</code>s, which carry over to the clades containing those taxa and to phylogenetic
+metrics such as PD for those sites, while sparse storage treats them as absences. To get identical results with both, replace
+such <code>NA</code>s before constructing the data set.</p>
 <p>Sparse data are supported directly by <code><a href="ps_diversity.html">ps_diversity()</a></code> (except for the <code>"ShPD"</code>, <code>"ShPE"</code>, <code>"SiPD"</code>, <code>"SiPE"</code>, <code>"MPDT"</code>,
 <code>"MPDN"</code>, <code>"VPDT"</code>, and <code>"VPDN"</code> metrics), <code><a href="ps_prioritize.html">ps_prioritize()</a></code>, <code><a href="ps_prioritizr.html">ps_prioritizr()</a></code> with <code>spatial = FALSE</code>, <code><a href="ps_performance.html">ps_performance()</a></code>,
 and <code><a href="ps_get_comm.html">ps_get_comm()</a></code> with <code>spatial = FALSE</code>. Other functions, and options that return spatial layers for every taxon, convert the
