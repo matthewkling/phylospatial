@@ -102,10 +102,12 @@ test_that("sparse clade ranges match dense clade ranges on varied trees", {
 
 
 test_that("diversity metrics match for sparse and dense data", {
+      m <- metrics()
+      if(!requireNamespace("phytools", quietly = TRUE)) m <- setdiff(m, c("MPDN", "VPDN")) # these require phytools
       for(type in c("probability", "binary")){
             p <- sparse_pair(type)
-            expect_equal(ps_diversity(p$s, metric = metrics(), spatial = FALSE),
-                         ps_diversity(p$d, metric = metrics(), spatial = FALSE), tolerance = 1e-10)
+            expect_equal(ps_diversity(p$s, metric = m, spatial = FALSE),
+                         ps_diversity(p$d, metric = m, spatial = FALSE), tolerance = 1e-10)
       }
 })
 

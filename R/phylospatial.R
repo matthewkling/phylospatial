@@ -87,9 +87,15 @@ new_phylospatial <- function(comm, tree, spatial, occupied, n_sites,
 #' `dgCMatrix` from the `Matrix` package, which records only the nonzero values. This can use much less memory and make
 #' construction and some analyses much faster. Any type of `comm` input can be used: sparse inputs are used directly, dense matrices
 #' and `sf` data are converted, and `SpatRaster` data are read and converted a layer at a time (or in blocks of rows, for files
-#' containing multiple layers), so that a dense copy of the full data set is never held in memory. `NA` values are treated as
-#' zeros. With `sparse = FALSE`, sparse inputs are converted to dense matrices. Custom `clade_fun`s cannot currently be used with
-#' sparse data.
+#' containing multiple layers), so that a dense copy of the full data set is never held in memory. With `sparse = FALSE`, sparse
+#' inputs are converted to dense matrices. Custom `clade_fun`s cannot currently be used with sparse data.
+#'
+#' Sparse matrices cannot contain `NA` values, so `NA`s in `comm` are treated as zeros (absences) when `sparse = TRUE`. This
+#' gives the same results as dense storage when `NA`s mark sites where no taxa have data, such as cells outside the study
+#' area, since these sites are excluded either way. But results can differ for sites that have `NA`s for some taxa and values
+#' for others: dense storage keeps these `NA`s, which carry over to the clades containing those taxa and to phylogenetic
+#' metrics such as PD for those sites, while sparse storage treats them as absences. To get identical results with both, replace
+#' such `NA`s before constructing the data set.
 #'
 #' Sparse data are supported directly by [ps_diversity()] (except for the `"ShPD"`, `"ShPE"`, `"SiPD"`, `"SiPE"`, `"MPDT"`,
 #' `"MPDN"`, `"VPDT"`, and `"VPDN"` metrics), [ps_prioritize()], [ps_prioritizr()] with `spatial = FALSE`, [ps_performance()],

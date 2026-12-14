@@ -116,9 +116,15 @@ For large data sets in which most taxa are absent from most sites, setting \code
 \code{dgCMatrix} from the \code{Matrix} package, which records only the nonzero values. This can use much less memory and make
 construction and some analyses much faster. Any type of \code{comm} input can be used: sparse inputs are used directly, dense matrices
 and \code{sf} data are converted, and \code{SpatRaster} data are read and converted a layer at a time (or in blocks of rows, for files
-containing multiple layers), so that a dense copy of the full data set is never held in memory. \code{NA} values are treated as
-zeros. With \code{sparse = FALSE}, sparse inputs are converted to dense matrices. Custom \code{clade_fun}s cannot currently be used with
-sparse data.
+containing multiple layers), so that a dense copy of the full data set is never held in memory. With \code{sparse = FALSE}, sparse
+inputs are converted to dense matrices. Custom \code{clade_fun}s cannot currently be used with sparse data.
+
+Sparse matrices cannot contain \code{NA} values, so \code{NA}s in \code{comm} are treated as zeros (absences) when \code{sparse = TRUE}. This
+gives the same results as dense storage when \code{NA}s mark sites where no taxa have data, such as cells outside the study
+area, since these sites are excluded either way. But results can differ for sites that have \code{NA}s for some taxa and values
+for others: dense storage keeps these \code{NA}s, which carry over to the clades containing those taxa and to phylogenetic
+metrics such as PD for those sites, while sparse storage treats them as absences. To get identical results with both, replace
+such \code{NA}s before constructing the data set.
 
 Sparse data are supported directly by \code{\link[=ps_diversity]{ps_diversity()}} (except for the \code{"ShPD"}, \code{"ShPE"}, \code{"SiPD"}, \code{"SiPE"}, \code{"MPDT"},
 \code{"MPDN"}, \code{"VPDT"}, and \code{"VPDN"} metrics), \code{\link[=ps_prioritize]{ps_prioritize()}}, \code{\link[=ps_prioritizr]{ps_prioritizr()}} with \code{spatial = FALSE}, \code{\link[=ps_performance]{ps_performance()}},
