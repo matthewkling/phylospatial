@@ -2,6 +2,43 @@
 
 ## phylospatial (development version)
 
+- [`ps_prioritize()`](https://matthewkling.github.io/phylospatial/reference/ps_prioritize.md)
+  is now much faster for `method = "optimal"` with `lambda >= 0`
+  (including the default settings), using a “lazy greedy” algorithm
+  implemented in C++. Because the conservation benefit function is
+  concave in these cases, sites whose previously computed marginal
+  values fall below the current best value don’t need to be re-evaluated
+  at each iteration. For example, a full ranking of 33,728 sites that
+  would previously have taken about 9 hours now takes about 4 seconds.
+  Rankings are the same as before, except that the order of sites with
+  negligible remaining marginal value (once nearly all lineages are
+  fully protected) can differ due to floating-point rounding.
+  Probabilistic prioritization and negative `lambda` values still
+  evaluate every site at every iteration, but this is now done in C++
+  and is also roughly 10 times faster. `phylospatial` now includes
+  compiled code, via `Rcpp`.
+
+- Faster clade range building (in C++), which speeds up
+  [`phylospatial()`](https://matthewkling.github.io/phylospatial/reference/phylospatial.md)
+  and especially
+  [`ps_rand()`](https://matthewkling.github.io/phylospatial/reference/ps_rand.md),
+  which rebuilds clade ranges for every randomization. Results are
+  unchanged.
+
+- The `"MPDT"`, `"MPDN"`, `"VPDT"`, and `"VPDN"` metrics in
+  [`ps_diversity()`](https://matthewkling.github.io/phylospatial/reference/ps_diversity.md)
+  (and
+  [`ps_rand()`](https://matthewkling.github.io/phylospatial/reference/ps_rand.md))
+  are now calculated with matrix algebra rather than site by site,
+  making them roughly 15 times faster.
+
+- Bug fix: the `"MPDT"` and `"VPDT"` metrics paired terminal taxa with
+  the wrong phylogenetic distances when the tree’s terminal edges were
+  not in tip-number order (for example, after
+  [`ape::ladderize()`](https://rdrr.io/pkg/ape/man/ladderize.html)),
+  giving incorrect values. Trees read directly from Newick files are
+  usually in tip-number order and were not affected.
+
 - Bug fix:
   [`ps_quantize()`](https://matthewkling.github.io/phylospatial/reference/ps_quantize.md)
   dropped the site weights of its input, so randomized data sets always
