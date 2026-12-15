@@ -9,3 +9,6 @@ inst/doc
 /doc/
 /Meta/
 notes
+src/*.o
+src/*.so
+src/*.dll

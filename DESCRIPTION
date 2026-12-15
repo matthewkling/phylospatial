@@ -18,6 +18,7 @@ Imports:
     ape,
     Matrix,
     methods,
+    Rcpp,
     sf,
     stats,
     terra,
@@ -38,6 +39,8 @@ Suggests:
     parallelDist,
     prioritizr (>= 9.0.0),
     highs
+LinkingTo:
+    Rcpp
 URL: https://matthewkling.github.io/phylospatial/, https://github.com/matthewkling/phylospatial
 Config/testthat/edition: 3
 Depends: 

@@ -117,7 +117,8 @@ ps_diversity_internal <- function(ps, metric) {
       }
 
       # Precompute pairwise distances only if needed
-      if (any(c("MPDT", "VPDT") %in% metric)) tdist <- ape::cophenetic.phylo(tree)
+      # (distances between terminals are put in the same order as the terminal columns of `comm`, i.e. edge order)
+      if (any(c("MPDT", "VPDT") %in% metric)) tdist <- ape::cophenetic.phylo(tree)[tree$edge[tips, 2], tree$edge[tips, 2]]
       if (any(c("MPDN", "VPDN") %in% metric)) ndist <- clade_dist(tree)
 
       n <- nrow(comm)
@@ -160,10 +161,10 @@ ps_diversity_internal <- function(ps, metric) {
                              }),
 
                              # === PAIRWISE DISTANCE (expensive) ===
-                             "MPDT" = apply(comm[, tips], 1, function(p) mpd_weighted(tdist, p)),
-                             "MPDN" = apply(comm, 1, function(p) mpd_weighted(ndist, p)),
-                             "VPDT" = apply(comm[, tips], 1, function(p) mpd_weighted(tdist, p, variance = TRUE)),
-                             "VPDN" = apply(comm, 1, function(p) mpd_weighted(ndist, p, variance = TRUE))
+                             "MPDT" = mpd_weighted_rows(comm[, tips, drop = FALSE], tdist),
+                             "MPDN" = mpd_weighted_rows(comm, ndist),
+                             "VPDT" = mpd_weighted_rows(comm[, tips, drop = FALSE], tdist, variance = TRUE),
+                             "VPDN" = mpd_weighted_rows(comm, ndist, variance = TRUE)
             )
       }
       d
@@ -180,6 +181,21 @@ metrics <- function() c("TD", "TE", "CD", "CE", "PD", "PE", "RPD", "RPE",
 
 
 # weighted mean (or variance) in pairwise distances
+# Abundance-weighted mean (or variance) of pairwise distances for every row (site) of community matrix `comm`,
+# using matrix products rather than a loop over sites. For each site, each pair of lineages i < j is weighted by
+# w_i * w_j, and pairs with non-finite distances or weights are excluded; this gives the same results as
+# `mpd_weighted()` applied to each row, up to floating-point rounding.
+mpd_weighted_rows <- function(comm, x, variance = FALSE){
+      comm[is.na(comm)] <- 0 # (pairs with NA weights are excluded, which is equivalent to giving them zero weight)
+      keep <- upper.tri(x) & is.finite(x) # pairs i < j with finite distances
+      x[!keep] <- 0
+      w_sum <- rowSums((comm %*% keep) * comm) # sum of pair weights
+      m <- rowSums((comm %*% x) * comm) / w_sum
+      if(variance) m <- pmax(rowSums((comm %*% x^2) * comm) / w_sum - m^2, 0) # (pmax guards against rounding below 0)
+      m
+}
+
+
 mpd_weighted <- function(x, w, variance = FALSE){
       w <- outer(w, w)
       i <- upper.tri(w) & is.finite(x * w)

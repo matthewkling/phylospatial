@@ -45,3 +45,19 @@ test_that("clade ranges built from child clades match those computed from all de
             }
       }
 })
+
+
+test_that("NA values propagate to the clades containing them, and no others", {
+      tree <- ape::reorder.phylo(ape::read.tree(text = "((A:1,B:1):1,(C:1,D:1):1);"))
+      tc <- matrix(c(.5, NA, .2, .1,
+                     .5, .4, .2, .1), 2, byrow = TRUE, dimnames = list(NULL, c("A", "B", "C", "D")))
+      for(type in c("probability", "abundance")){
+            x <- if(type == "abundance") tc * 10 else tc
+            r <- build_tree_ranges(tree, x, get_clade_fun(type), type)
+            ab <- which(tree$edge[, 2] == ape::getMRCA(tree, c("A", "B")))
+            cd <- which(tree$edge[, 2] == ape::getMRCA(tree, c("C", "D")))
+            expect_true(is.na(r[1, ab]))
+            expect_false(is.na(r[1, cd]))
+            expect_false(anyNA(r[2, ]))
+      }
+})

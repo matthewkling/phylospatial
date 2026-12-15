@@ -73,3 +73,36 @@ test_that("MPD matches picante", {
       expect_equal(picante::mpd(tip_comm, dis),
                    ps_diversity(ps, metric = "MPDT", spatial = FALSE)[ps$occupied, ])
 })
+
+
+test_that("vectorized MPD and VPD match per-site calculations", {
+      set.seed(5)
+      tree <- ape::rtree(12)
+      x <- ape::cophenetic.phylo(tree)
+      x[2, 5] <- x[5, 2] <- NA # excluded pair
+      comm <- matrix(stats::runif(20 * 12)^2, 20)
+      comm[3, 4] <- NA
+      comm[4, ] <- 0
+      comm[5, -1] <- 0 # only one lineage present
+      for(variance in c(FALSE, TRUE)){
+            v <- mpd_weighted_rows(comm, x, variance = variance)
+            ref <- apply(comm, 1, function(p) mpd_weighted(x, p, variance = variance))
+            expect_equal(v, ref, tolerance = 1e-10)
+      }
+})
+
+test_that("MPDT and VPDT use distances in the same order as the community matrix", {
+      set.seed(6)
+      tree <- ape::ladderize(ape::rtree(15)) # terminal edges not in tip-number order
+      comm <- matrix(stats::runif(30 * 15), 30, dimnames = list(NULL, tree$tip.label))
+      ps <- suppressMessages(phylospatial(comm, tree, check = FALSE))
+      tips <- tip_indices(ps$tree)
+      expect_false(identical(ps$tree$edge[tips, 2], seq_along(tips)))
+
+      # reference: distances looked up by taxon name
+      tc <- ps$comm[, tips]
+      d <- ape::cophenetic.phylo(ps$tree)[colnames(tc), colnames(tc)]
+      div <- ps_diversity(ps, metric = c("MPDT", "VPDT"), spatial = FALSE)
+      expect_equal(div[, "MPDT"], apply(tc, 1, function(p) mpd_weighted(d, p)), tolerance = 1e-10)
+      expect_equal(div[, "VPDT"], apply(tc, 1, function(p) mpd_weighted(d, p, variance = TRUE)), tolerance = 1e-10)
+})

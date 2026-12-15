@@ -174,16 +174,14 @@ build_tree_ranges <- function(tree, tip_comm, clade_fun, data_type, descendants 
 
       if(is_default_clade_fun(clade_fun, data_type)){
 
-            combine <- switch(data_type,
-                              "binary" = function(x) as.integer(rowSums(x) > 0),
-                              "probability" = function(x) -expm1(rowSums(log1p(-x))), # 1 - prod(1 - x)
-                              "abundance" = function(x) rowSums(x))
-
+            # combine child columns in postorder (in C++; see src/tree_ranges.cpp): binary = any child present,
+            # probability = 1 - prod(1 - x), abundance = sum. (`comm` is modified in place.)
             child_edges <- child_edge_list(tree)
             post <- ape::reorder.phylo(tree, "postorder", index.only = TRUE)
-            for(e in post[nodes[post] > ntips]){
-                  comm[, e] <- combine(comm[, child_edges[[nodes[e]]], drop = FALSE])
-            }
+            post <- post[nodes[post] > ntips]
+            kids <- child_edges[nodes[post]]
+            build_clades_dense_cpp(comm, post - 1L, c(0L, cumsum(lengths(kids))), unlist(kids) - 1L,
+                                   match(data_type, c("binary", "probability", "abundance")) - 1L)
 
       } else {
             if(is.null(descendants)) descendants <- precompute_descendants(tree)

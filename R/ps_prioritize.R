@@ -106,10 +106,22 @@ plot_lambda <- function(lambda = c(-1, -.5, 0, .5, 2, 1)){
 #'    site would have on their range-wide protection levels, and the free parameter `lambda`. `lambda` determines the relative importance of
 #'    protecting a small portion of every taxon's range, versus fully protecting the ranges of more valuable taxa (those with longer
 #'    evolutionary branches and smaller geographic ranges).
+#'
+#'    With `method = "optimal"` and `lambda >= 0`, rankings are computed using a "lazy greedy" algorithm (Minoux 1978)
+#'    implemented in C++. In these cases the benefit function is concave, so protecting a site can only reduce the
+#'    marginal values of other sites, and sites whose previously computed marginal values are lower than the current best
+#'    site's value don't need to be re-evaluated. This gives the same ranking as evaluating every site at every iteration,
+#'    but is much faster, making optimal prioritization feasible for data sets with very large numbers of sites. Other
+#'    settings evaluate every site at every iteration. Note that once nearly all lineages are fully protected, the remaining
+#'    marginal values can be so small that floating-point rounding determines the order in which the remaining sites are
+#'    ranked; the ranking of these sites is effectively arbitrary.
 #' @seealso [ps_performance()] for performance curves; [benefit()] and [plot_lambda()] for the benefit function; [ps_prioritizr()] for
 #'    conservation optimization with the prioritizr package.
 #' @references Kling, M. M., Mishler, B. D., Thornhill, A. H., Baldwin, B. G., & Ackerly, D. D. (2019). Facets of phylodiversity: evolutionary
 #'    diversification, divergence and survival as conservation targets. Philosophical Transactions of the Royal Society B, 374(1763), 20170397.
+#'
+#'    Minoux, M. (1978). Accelerated greedy algorithms for maximizing submodular set functions. In J. Stoer (Ed.), Optimization
+#'    Techniques (pp. 234-243). Springer.
 #' @return Matrix or spatial object containing a ranking of conservation priorities. Lower rank values represent higher
 #'    conservation priorities. Sites that were never selected (because they ranked lower than `max_iter`, or because their
 #'    `init` value was already at or above `protection`) have a rank value equal to the number of occupied sites in the data
@@ -166,7 +178,6 @@ ps_prioritize <- function(ps,
       if(lambda < 0) warning("choosing a negative value for `lambda` is not generally recommended.")
 
       e <- edge_weights(ps)
-      m <- range_fractions(ps)
       inputs <- prioritize_inputs(ps, init, cost)
       p <- inputs$init
       cost <- inputs$cost
@@ -174,61 +185,29 @@ ps_prioritize <- function(ps,
       n_occ <- nrow(ps$comm)
       n_iter <- ifelse(is.null(max_iter), n_occ, min(max_iter, n_occ))
 
-      # Pre-compute lambda transformation for benefit function
-      lambda_t <- 2^lambda
-      inv_lambda_t <- 1 / lambda_t
+      # Optimal selection with a concave benefit function (lambda >= 0) uses the much faster lazy-greedy algorithm
+      # in `prioritize_lazy()`, which gives the same rankings; other cases evaluate every site at every step.
+      lazy <- method == "optimal" && lambda >= 0
 
-      # Inline benefit function for speed
-      benefit_fast <- function(x) {
-            (1 - (1 - pmin(x, 1))^lambda_t)^inv_lambda_t
-      }
-
-      # Marginal value of fully protecting site j, given current range protection `b` and benefit `ben_b`.
-      # For sparse data, protecting a site changes the protection of only the edges where it occurs, so the
-      # gain is computed over those edges alone; this gives the same result, and is much faster for sparse data.
-      if(is_sparse(m)){
-            tm <- t(m) # edges x sites, so each site's nonzero edges are contiguous
-            tm_p <- tm@p
-            tm_i <- tm@i + 1L
-            tm_x <- tm@x
-            rm(tm)
-            site_value <- function(j, b, ben_b, v, dp){
-                  r <- seq.int(tm_p[j] + 1L, length.out = tm_p[j + 1L] - tm_p[j])
-                  k <- tm_i[r]
-                  sum(e[k] * (benefit_fast(b[k] + tm_x[r] * dp) - ben_b[k]))
-            }
-      }else{
-            site_value <- function(j, b, ben_b, v, dp){
-                  sum(e * benefit_fast(b + m[j, ] * dp)) - v
-            }
-      }
+      # For the full-evaluation algorithm: an edge x site matrix of each site's share of each edge's range, so that
+      # each site's nonzero edges are contiguous. Protecting a site changes the protection of only these edges.
+      tm <- if(lazy) NULL else range_fractions_t(ps)
 
       # Returns an integer ranking of occupied sites, with NA for sites not selected
       ranks <- function(progress = TRUE){
             p_local <- p
             y <- rep(NA_integer_, n_occ)
+            b <- as.vector(tm %*% p_local) # protection of each edge's range
 
             if(progress) pb <- utils::txtProgressBar(min = 0, max = n_iter,
                                                      initial = 0, style = 3)
             for(i in seq_len(n_iter)){
                   if(progress) utils::setTxtProgressBar(pb, i)
 
-                  # Range protection: vectorized with colSums
-                  b <- colSums(m * p_local)
-
-                  # Current network value
-                  ben_b <- benefit_fast(b)
-                  v <- sum(e * ben_b)
-
-                  # Marginal protection boost
+                  # Marginal value per site: the gain from protecting that site, divided by its cost
+                  # (computed in C++; NA for sites already at or above `protection`)
                   delta_p <- protection - p_local
-                  delta_p[delta_p <= 0] <- NA
-
-                  # Marginal value per site: the gain from protecting that site
-                  mv <- sapply(1:n_occ, function(j){
-                        if(is.na(delta_p[j])) return(NA)
-                        site_value(j, b, ben_b, v, delta_p[j]) / cost[j]
-                  })
+                  mv <- site_values_cpp(tm@p, tm@i, tm@x, e, b, delta_p, cost, lambda)
 
                   if(all(is.na(mv))) break
 
@@ -241,6 +220,9 @@ ps_prioritize <- function(ps,
                         sel <- sample(length(probs), 1, prob = probs)
                   }
 
+                  r <- seq.int(tm@p[sel] + 1L, length.out = tm@p[sel + 1L] - tm@p[sel])
+                  k <- tm@i[r] + 1L
+                  b[k] <- b[k] + tm@x[r] * delta_p[sel]
                   p_local[sel] <- protection
                   y[sel] <- i
             }
@@ -248,7 +230,11 @@ ps_prioritize <- function(ps,
             return(y)
       }
 
-      if(method == "optimal"){
+      if(lazy){
+            all_ranks <- matrix(prioritize_lazy(ps, e, p, cost, lambda, protection, n_iter, progress), ncol = 1)
+            result <- fill_unranked(all_ranks, n_occ)
+            colnames(result) <- "priority"
+      }else if(method == "optimal"){
             all_ranks <- matrix(ranks(progress = progress), ncol = 1)
             result <- fill_unranked(all_ranks, n_occ)
             colnames(result) <- "priority"
@@ -333,6 +319,39 @@ prioritize_pcts <- c(5, 25, 50, 75, 95)
 edge_weights <- function(ps){
       ps$tree$edge.length / sum(ps$tree$edge.length)
 }
+
+# Optimal prioritization ranks for lambda >= 0, via the lazy-greedy algorithm in src/prioritize.cpp. Returns an integer
+# ranking of occupied sites, with NA for sites not selected.
+prioritize_lazy <- function(ps, e, init, cost, lambda, protection, n_iter, progress = FALSE){
+      tm <- range_fractions_t(ps)
+      b0 <- as.vector(tm %*% init)
+      if(progress){
+            pb <- utils::txtProgressBar(min = 0, max = n_iter, initial = 0, style = 3)
+            on.exit(close(pb))
+            tick <- function(i) utils::setTxtProgressBar(pb, i)
+      }else{
+            tick <- function(i) NULL
+      }
+      prioritize_lazy_cpp(tm@p, tm@i, tm@x, e, b0, protection - init, cost, lambda, n_iter, progress, tick)
+}
+
+
+# Transpose of `range_fractions(ps)` (an edge x occupied-site sparse matrix), built directly so that the
+# untransposed matrix is never held in memory. Uses the same arithmetic as `range_fractions()`.
+range_fractions_t <- function(ps){
+      comm <- ps$comm
+      if(!is.null(ps$site_weight)) comm <- comm * ps$site_weight
+      cs <- colSums(comm, na.rm = TRUE)
+      sparse <- is_sparse(comm)
+      tm <- t(as_sparse(comm))
+      rm(comm)
+      edge <- tm@i + 1L
+      tm@x <- if(sparse) tm@x * (1 / pmax(cs, .Machine$double.xmin))[edge] else tm@x / cs[edge]
+      tm <- drop0(tm) # (in case any nonzero values underflow to zero)
+      dimnames(tm) <- NULL
+      tm
+}
+
 
 # occupied-site x edge matrix giving the fraction of each taxon's range in each site
 # (accounting for site weights, so that larger-weighted sites hold larger fractions)

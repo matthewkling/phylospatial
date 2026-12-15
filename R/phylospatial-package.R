@@ -2,6 +2,8 @@
 "_PACKAGE"
 
 ## usethis namespace: start
+#' @useDynLib phylospatial, .registration = TRUE
+#' @importFrom Rcpp sourceCpp
 #' @importFrom Matrix colSums
 #' @importFrom Matrix crossprod
 #' @importFrom Matrix drop0

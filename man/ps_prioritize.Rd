@@ -117,6 +117,15 @@ terminal taxa and larger clades present in the site, their evolutionary branch l
 site would have on their range-wide protection levels, and the free parameter \code{lambda}. \code{lambda} determines the relative importance of
 protecting a small portion of every taxon's range, versus fully protecting the ranges of more valuable taxa (those with longer
 evolutionary branches and smaller geographic ranges).
+
+With \code{method = "optimal"} and \code{lambda >= 0}, rankings are computed using a "lazy greedy" algorithm (Minoux 1978)
+implemented in C++. In these cases the benefit function is concave, so protecting a site can only reduce the
+marginal values of other sites, and sites whose previously computed marginal values are lower than the current best
+site's value don't need to be re-evaluated. This gives the same ranking as evaluating every site at every iteration,
+but is much faster, making optimal prioritization feasible for data sets with very large numbers of sites. Other
+settings evaluate every site at every iteration. Note that once nearly all lineages are fully protected, the remaining
+marginal values can be so small that floating-point rounding determines the order in which the remaining sites are
+ranked; the ranking of these sites is effectively arbitrary.
 }
 \examples{
 \donttest{
@@ -144,6 +153,9 @@ terra::plot(p$top10)
 \references{
 Kling, M. M., Mishler, B. D., Thornhill, A. H., Baldwin, B. G., & Ackerly, D. D. (2019). Facets of phylodiversity: evolutionary
 diversification, divergence and survival as conservation targets. Philosophical Transactions of the Royal Society B, 374(1763), 20170397.
+
+Minoux, M. (1978). Accelerated greedy algorithms for maximizing submodular set functions. In J. Stoer (Ed.), Optimization
+Techniques (pp. 234-243). Springer.
 }
 \seealso{
 \code{\link[=ps_performance]{ps_performance()}} for performance curves; \code{\link[=benefit]{benefit()}} and \code{\link[=plot_lambda]{plot_lambda()}} for the benefit function; \code{\link[=ps_prioritizr]{ps_prioritizr()}} for
